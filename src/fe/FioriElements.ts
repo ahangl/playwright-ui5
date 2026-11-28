@@ -9,6 +9,8 @@ type Step = { p: string } | { a: unknown[] };
 
 interface RunResult {
   ok: boolean;
+  /** The statement queued no OPA action or check. */
+  empty?: boolean;
   error?: string;
   log: Array<{ ok: boolean; message: string }>;
 }
@@ -85,6 +87,44 @@ function describeSteps(steps: Step[]): string {
     else out += `(${formatArgs(s.a)})`;
   }
   return out;
+}
+
+/** sap.fe.test accessors such as `onTable()` or `onFilterBar()` only return the API of a part of the page. */
+function isAccessor(name: string): boolean {
+  return /^on[A-Z]/.test(name);
+}
+
+/** Name of the last method called in `steps`. */
+function lastCall(steps: Step[]): string | undefined {
+  for (let i = steps.length - 1; i > 0; i--) {
+    const s = steps[i];
+    if ("a" in s) {
+      const name = steps[i - 1];
+      return "p" in name ? name.p : undefined;
+    }
+  }
+  return undefined;
+}
+
+/** Error message for a statement that ends without a method call. */
+function missingCallMessage(title: string, steps: Step[], last: string): string {
+  if (last === "and" && steps.length > 1) {
+    return `playwright-ui5: ${title} ends with '.and' - add the next method call after it, or remove it`;
+  }
+  if (isAccessor(last)) {
+    return `playwright-ui5: ${title} must end with a method call - ${last}() only selects a part of the page, call one of its methods: ...${last}().<method>()`;
+  }
+  return `playwright-ui5: ${title} must end with a method call, for example ...${last}()`;
+}
+
+/** Error message for a statement that ends with a call but queued no OPA action or check. */
+function emptyStatementMessage(kind: FioriElementsKind, title: string, steps: Step[]): string {
+  const what = kind === "then" ? "checks" : "does";
+  const name = lastCall(steps);
+  if (name && isAccessor(name)) {
+    return `playwright-ui5: ${title} ${what} nothing - ${name}() only selects a part of the page, call one of its methods: ...${name}().<method>()`;
+  }
+  return `playwright-ui5: ${title} ${what} nothing - it queued no OPA ${kind === "then" ? "check" : "action"}`;
 }
 
 /**
@@ -187,6 +227,10 @@ class Journey {
   private async execute(kind: FioriElementsKind, steps: Step[], site: Error): Promise<void> {
     const pageName = (steps[0] as { p: string }).p;
     const title = `${KIND_LABEL[kind]} ${describeSteps(steps)}`;
+    // Every statement proxy is thenable. Without a final call (`...iCheckRows` or a trailing `.and`),
+    // nothing would be queued in OPA and the statement would pass without checking anything.
+    const last = steps[steps.length - 1];
+    if ("p" in last) throw errorAt(missingCallMessage(title, steps, last.p), site);
     await step(
       title,
       async () => {
@@ -197,6 +241,7 @@ class Journey {
         await callBridge(frame, "fe.init", [pages, { timeout: this.timeout, configKey }], timeout);
         const wireSteps = steps.map((s) => ("a" in s ? { a: toBrowser(s.a) } : s));
         const result = await callBridge<RunResult>(frame, "fe.run", [kind, wireSteps], timeout);
+        if (result.empty) throw errorAt(emptyStatementMessage(kind, title, steps), site);
         if (!result.ok) {
           const recent = result.log
             .slice(-5)

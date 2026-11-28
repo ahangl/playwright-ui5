@@ -64,6 +64,58 @@ test.describe("Fiori elements test library", () => {
     expect(firstFrame).toContain("fe.spec.ts");
   });
 
+  test("statements that don't end with a method call fail", async ({ fe }) => {
+    const { Then } = fe.init(pages);
+    const errorOf = (statement: unknown) =>
+      Promise.resolve(statement).then(
+        () => undefined,
+        (e: Error) => e
+      );
+
+    // missing parentheses
+    const missingCall = await errorOf((Then.onTheMainPage.onTable() as any).iCheckRows);
+    expect(missingCall?.message).toContain(
+      "Then onTheMainPage.onTable().iCheckRows must end with a method call, for example ...iCheckRows()"
+    );
+    expect(missingCall?.stack).toContain("fe.spec.ts");
+
+    // trailing .and
+    const trailingAnd = await errorOf((Then.onTheMainPage.onTable().iCheckRows({}, 5) as any).and);
+    expect(trailingAnd?.message).toContain("Then onTheMainPage.onTable().iCheckRows({}, 5).and ends with '.and'");
+
+    // page only
+    const pageOnly = await errorOf(Then.onTheMainPage);
+    expect(pageOnly?.message).toContain("Then onTheMainPage must end with a method call");
+
+    // accessor without parentheses: adding them alone would still check nothing
+    const accessor = await errorOf((Then.onTheMainPage as any).onTable);
+    expect(accessor?.message).toContain(
+      "Then onTheMainPage.onTable must end with a method call - onTable() only selects a part of the page"
+    );
+  });
+
+  test("statements that queue no OPA action or check fail", async ({ ui5, fe }) => {
+    await ui5.goTo("/index.html");
+    const { When, Then } = fe.init(pages);
+    const errorOf = (statement: unknown) =>
+      Promise.resolve(statement).then(
+        () => undefined,
+        (e: Error) => e
+      );
+
+    const table = await errorOf(Then.onTheMainPage.onTable());
+    expect(table?.message).toContain(
+      "Then onTheMainPage.onTable() checks nothing - onTable() only selects a part of the page"
+    );
+    expect(table?.stack).toContain("fe.spec.ts");
+
+    const filterBar = await errorOf(When.onTheMainPage.onFilterBar());
+    expect(filterBar?.message).toContain("When onTheMainPage.onFilterBar() does nothing");
+
+    // the next statement still runs normally
+    await Then.onTheMainPage.onTable().iCheckRows({}, 5);
+  });
+
   test("unknown page names fail fast", async ({ fe }) => {
     const { When } = fe.init(pages);
     expect(() => (When as any).onTheWrongPage).toThrow(/unknown page 'onTheWrongPage'/);

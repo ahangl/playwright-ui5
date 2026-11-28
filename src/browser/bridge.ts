@@ -552,6 +552,8 @@ const BRIDGE_VERSION = "1";
   const fe = {
     configKey: undefined as string | undefined,
     log: [] as LogEntry[],
+    /** Number of OPA `waitFor` calls (queued actions and checks) since the last reset. */
+    queued: 0,
 
     async init(pages: Record<string, FEPageSpec>, opts: { timeout: number; configKey: string }) {
       await ready;
@@ -564,6 +566,17 @@ const BRIDGE_VERSION = "1";
       ]);
       M.Opa5 = Opa5;
       M.Opa = Opa;
+      // Every sap.fe.test action and check ends up in Opa.prototype.waitFor (Opa5's waitFor calls it).
+      // Counting the calls shows statements that queue nothing, for example `onTable()` alone.
+      if (!Opa.prototype.waitFor.__pwui5Counted) {
+        const waitFor = Opa.prototype.waitFor;
+        const counted = function (this: unknown, ...args: unknown[]) {
+          fe.queued++;
+          return waitFor.apply(this, args);
+        };
+        counted.__pwui5Counted = true;
+        Opa.prototype.waitFor = counted;
+      }
       const classByType: Record<string, any> = {};
       types.forEach((t, i) => (classByType[t] = classes[i]));
 
@@ -602,6 +615,7 @@ const BRIDGE_VERSION = "1";
       const Opa = M.Opa;
       if (!Opa || !fe.configKey) throw new Error("playwright-ui5: fe.init() has not been executed in this frame");
       fe.log = [];
+      fe.queued = 0;
       const root =
         kind === "given" ? Opa.config.arrangements : kind === "when" ? Opa.config.actions : Opa.config.assertions;
 
@@ -629,6 +643,7 @@ const BRIDGE_VERSION = "1";
           thisArg = undefined;
         }
       }
+      if (fe.queued === 0) return { ok: false, empty: true, log: fe.log };
 
       try {
         await new Promise<void>((resolve, reject) => {

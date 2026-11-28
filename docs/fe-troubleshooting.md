@@ -252,6 +252,18 @@ await ui5.waitForUI5();
 
 **Fix:** add the page to `fe.init`, or correct the name.
 
+### `must end with a method call`
+
+**Cause:** the statement doesn't call a method at the end, so it would check nothing. For example, the parentheses are missing (`await Then.onTheMainPage.onTable().iCheckRows`), or the statement ends with `.and`.
+
+**Fix:** call the method (`iCheckRows()`), or add the next method call after `.and`. With `@sapui5/types` installed, the [`@typescript-eslint/await-thenable`](https://typescript-eslint.io/rules/await-thenable/) lint rule finds these statements before the test runs.
+
+### `checks nothing` or `does nothing`
+
+**Cause:** the statement queued no OPA action or check. Accessors such as `onTable()`, `onFilterBar()`, and `onHeader()` only select a part of the page, so `await Then.onTheMainPage.onTable()` alone checks nothing.
+
+**Fix:** call a method of the accessor, for example `await Then.onTheMainPage.onTable().iCheckRows({}, 5)`.
+
 ### `iSeeThisPage` times out on a sub-object page
 
 **Cause:** a page object belongs to one page of the app: its `componentId`. Each table whose rows navigate opens a sub-object page with its own component. One page object finds only its own page.
