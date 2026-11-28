@@ -51,9 +51,11 @@ await ui5.control(selector, { timeout: 30_000 }).press();
 
 A `timeout` given to `ui5.control()` also applies to later calls on the returned control.
 
+As in Playwright, `0` means no limit: the call waits until UI5 is idle or the control appears, or until the test timeout ends the test.
+
 ### feTimeout
 
-The timeout of each Fiori elements statement (`await When.onTheMainPage...`). `fe.init(pages, { timeout })` overrides it for one journey.
+The timeout of each Fiori elements statement (`await When.onTheMainPage...`). `fe.init(pages, { timeout })` overrides it for one journey. `0` means no limit.
 
 ### feWaitAfter
 

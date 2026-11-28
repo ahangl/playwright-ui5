@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- UI5 objects in the browser are untyped. */
 import { callBridge, type ControlDescriptor, type Serialized } from "../bridge/inject";
-import { enterTextTitle, errorAt, formatArgs, step, withoutSteps } from "../util/step";
+import { enterTextTitle, errorAt, formatArgs, shownText, step, withoutSteps } from "../util/step";
 import type { UI5Selector } from "./selector";
 import { contextOf, createRemoteControl, fromBrowser, toBrowser, UI5Control, type RemoteContext } from "./remote";
 
@@ -150,7 +150,8 @@ export function refreshed(control: UI5Control): Promise<UI5Control> {
 }
 
 function withTimeout(ctx: RemoteContext, timeout?: number): RemoteContext {
-  return timeout ? { ...ctx, timeout } : ctx;
+  // Like UI5.ctx: only a missing timeout falls back, so the same value means the same everywhere.
+  return timeout === undefined ? ctx : { ...ctx, timeout };
 }
 
 /**
@@ -208,7 +209,10 @@ export function createChain(source: ChainSource, steps: Step[], site: Error): an
           return (...args: unknown[]) => {
             const actionSite = new Error();
             const title =
-              prop === "press" ? `ui5: press ${internals.description}` : enterTextTitle(args[0], internals.description);
+              prop === "press"
+                ? `ui5: press ${internals.description}`
+                : enterTextTitle(args[0], internals.description, args[1]);
+            const shownArgs = prop === "enterText" ? [shownText(args[0], args[1]), ...args.slice(1)] : args;
             // Start right away (like UI5Control.press), as one step for the lookup and the action.
             // The returned chain continues on the same control afterwards.
             const acted = step(
@@ -223,7 +227,7 @@ export function createChain(source: ChainSource, steps: Step[], site: Error): an
             );
             return createChain(
               {
-                label: `${internals.description}.${prop}(${formatArgs(args)})`,
+                label: `${internals.description}.${prop}(${formatArgs(shownArgs)})`,
                 value: () => acted,
                 resolve: async (timeout) => {
                   const c = await acted;

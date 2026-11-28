@@ -16,7 +16,7 @@ interface RunResult {
 }
 
 export interface FioriElementsInitOptions {
-  /** Timeout in ms per statement. Default: `ui5Options.feTimeout` (30000). */
+  /** Timeout in ms per statement. `0` means no limit. Default: `ui5Options.feTimeout` (30000). */
   timeout?: number;
   /**
    * Whether a `Given` / `When` statement waits until UI5 is idle after its last action.

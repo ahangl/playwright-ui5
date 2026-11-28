@@ -101,9 +101,6 @@ const BRIDGE_VERSION = "1";
     return coreReady();
   });
 
-  // ---------------------------------------------------------------------------------------------
-  // helpers
-
   function byId(id: string): any {
     const E = M.Element;
     if (E && typeof E.getElementById === "function") return E.getElementById(id);
@@ -218,12 +215,22 @@ const BRIDGE_VERSION = "1";
     return e.errorMessage || e.message || String(e);
   }
 
-  // ---------------------------------------------------------------------------------------------
-  // control API
+  /**
+   * A timeout for RecordReplay.waitForUI5, which needs a positive number. `0` means no limit, like in
+   * Playwright; UI5 only compares the elapsed time against it, so a very large value works.
+   */
+  function ui5Timeout(timeout: number): number {
+    return timeout === 0 || !Number.isFinite(timeout) ? Number.MAX_SAFE_INTEGER : timeout;
+  }
+
+  /** The time until which to keep trying. `0` means no limit, like in Playwright. */
+  function deadlineFor(timeout: number): number {
+    return timeout === 0 ? Infinity : Date.now() + timeout;
+  }
 
   async function waitForUI5(timeout: number): Promise<void> {
     await ready;
-    await M.RecordReplay.waitForUI5({ timeout, interval: 100 });
+    await M.RecordReplay.waitForUI5({ timeout: ui5Timeout(timeout), interval: 100 });
   }
 
   interface Match {
@@ -244,13 +251,13 @@ const BRIDGE_VERSION = "1";
   /** Polls until a control matches (or the timeout is reached). Returns null if nothing matches. */
   async function findMatch(selector: any, timeout: number): Promise<Match | null> {
     await ready;
-    const deadline = Date.now() + timeout;
+    const deadline = deadlineFor(timeout);
     const sel = deser(selector);
     let lastError: unknown;
     do {
       let ctl: any;
       try {
-        await M.RecordReplay.waitForUI5({ timeout: Math.max(deadline - Date.now(), 1000), interval: 100 });
+        await M.RecordReplay.waitForUI5({ timeout: ui5Timeout(Math.max(deadline - Date.now(), 1000)), interval: 100 });
         const el = await M.RecordReplay.findDOMElementByControlSelector({ selector: rootSelector(sel) });
         ctl = el && controlFromDom(el);
       } catch (e) {
@@ -498,9 +505,7 @@ const BRIDGE_VERSION = "1";
     });
   }
 
-  // ---------------------------------------------------------------------------------------------
-  // requests that are not waited for (wdi5's `ignoreAutoWaitUrls`)
-
+  // Requests that waiting for UI5 ignores (wdi5's `ignoreAutoWaitUrls`).
   let ignorePatterns: RegExp[] = [];
   let requestPatchesInstalled = false;
 
@@ -556,9 +561,7 @@ const BRIDGE_VERSION = "1";
     for (const h of handleIds) handles.delete(h);
   }
 
-  // ---------------------------------------------------------------------------------------------
-  // Fiori elements test library (sap.fe.test) on top of OPA5
-
+  /** The Fiori elements test library (sap.fe.test), run on top of OPA5. */
   const fe = {
     configKey: undefined as string | undefined,
     log: [] as LogEntry[],
@@ -597,7 +600,8 @@ const BRIDGE_VERSION = "1";
       }
       Opa5.createPageObjects(pageObjects);
       Opa.extendConfig({
-        timeout: Math.max(1, Math.ceil(opts.timeout / 1000)),
+        // OPA counts in seconds; 0 means no limit there too.
+        timeout: opts.timeout === 0 ? 0 : Math.max(1, Math.ceil(opts.timeout / 1000)),
         pollingInterval: 200,
         autoWait: true
       });

@@ -52,7 +52,8 @@ async function retry<T>(
   check: (value: T) => boolean
 ): Promise<{ pass: boolean; last: Attempt<T>; timeout: number }> {
   const timeout = options?.timeout ?? state.timeout;
-  const deadline = Date.now() + timeout;
+  // 0 means no limit, like in Playwright's own assertions.
+  const deadline = timeout === 0 ? Infinity : Date.now() + timeout;
   let last: Attempt<T>;
   let pass: boolean;
   for (let i = 0; ; i++) {

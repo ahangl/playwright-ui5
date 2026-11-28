@@ -7,7 +7,7 @@ description: "Reference of the retrying UI5 matchers of expect: toHaveUI5Propert
 `expect` from this package is Playwright's `expect` with extra matchers for UI5 controls. They work like Playwright's locator assertions:
 
 - Each matcher looks up the control again and retries until the check passes or the `expect` timeout runs out (`expect.timeout` in the Playwright config, default 5 s).
-- They support `.not` and `{ timeout }` as the last argument. A control that doesn't exist counts as "no match", so with `.not` it passes.
+- They support `.not` and `{ timeout }` as the last argument. As in Playwright, `timeout: 0` means no limit. A control that doesn't exist counts as "no match", so with `.not` it passes.
 - The failure message shows the control, the expected value, and the last value read.
 
 ```ts

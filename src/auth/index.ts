@@ -29,7 +29,7 @@ export interface LoginOptions {
   provider?: AuthProvider;
   /** Default: `credentialsFromEnv()` */
   credentials?: Credentials;
-  /** Default: 60000 ms */
+  /** Maximum time in ms for the whole login. `0` means no limit. Default: 60000 ms */
   timeout?: number;
   /**
    * Where to store cookies & local storage for reuse via Playwright's `storageState`

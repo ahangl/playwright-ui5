@@ -116,7 +116,8 @@ export async function resolveAppFrame(page: Page, options: ResolvedUI5Options): 
     return frame;
   }
 
-  const deadline = Date.now() + timeout;
+  // 0 means no limit, like in Playwright.
+  const deadline = timeout === 0 ? Infinity : Date.now() + timeout;
   let shellSettled = false;
   let lastMain: { ui5: boolean; ushell: boolean };
   let lastShell: ShellState | undefined;

@@ -49,8 +49,9 @@ export function ias(options: IasOptions = {}): AuthProvider {
     name: "ias",
     async login(page, ctx) {
       const appOrigin = new URL(ctx.url).origin;
-      const deadline = Date.now() + ctx.timeout;
-      const remaining = () => Math.max(deadline - Date.now(), 1_000);
+      // 0 means no limit, like in Playwright (whose waits take 0 as no limit too).
+      const deadline = ctx.timeout === 0 ? Infinity : Date.now() + ctx.timeout;
+      const remaining = () => (deadline === Infinity ? 0 : Math.max(deadline - Date.now(), 1_000));
       const loggedIn = async () =>
         options.isLoggedIn ? options.isLoggedIn(page, ctx) : new URL(page.url()).origin === appOrigin;
 

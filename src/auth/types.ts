@@ -9,7 +9,7 @@ export interface LoginContext {
   /** URL of the protected application / Work Zone site to open. */
   url: string;
   credentials: Credentials;
-  /** Maximum time in ms for the whole login. */
+  /** Maximum time in ms for the whole login. `0` means no limit, like in Playwright. */
   timeout: number;
 }
 

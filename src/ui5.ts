@@ -9,6 +9,7 @@ import {
   toBrowser,
   type ControlChain,
   type ControlsQuery,
+  type EnterTextOptions,
   type Remote,
   type RemoteContext,
   type RemoteControl
@@ -59,9 +60,6 @@ export class UI5 {
     }
   }
 
-  // ----------------------------------------------------------------------------------------------
-  // frames
-
   /** The frame that runs the UI5 application (resolved according to the `appFrame` option). */
   async appFrame(): Promise<Frame> {
     if (this.cachedFrame && (await isFrameStillValid(this.page, this.cachedFrame, this.options))) {
@@ -105,9 +103,6 @@ export class UI5 {
   private async ctx(timeout?: number): Promise<RemoteContext> {
     return { frame: await this.appFrame(), timeout: timeout ?? this.options.waitForUI5Timeout };
   }
-
-  // ----------------------------------------------------------------------------------------------
-  // general
 
   /** Waits until UI5 has no pending work (requests, timeouts, promises, rendering). */
   waitForUI5(options: { timeout?: number } = {}): Promise<void> {
@@ -175,9 +170,6 @@ export class UI5 {
     });
   }
 
-  // ----------------------------------------------------------------------------------------------
-  // controls
-
   /**
    * Finds a UI5 control (waiting up to `waitForUI5Timeout` for it to appear) - the equivalent of
    * wdi5's `browser.asControl()`. A `timeout` given here also applies to later operations on the
@@ -242,7 +234,7 @@ export class UI5 {
   async enterText(
     selector: UI5Selector,
     text: string,
-    options: { timeout?: number; clearTextFirst?: boolean } = {}
+    options: EnterTextOptions & { timeout?: number } = {}
   ): Promise<void> {
     await this.control(selector, options).enterText(text, options);
   }

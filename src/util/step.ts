@@ -82,9 +82,15 @@ function shortTitle(title: string): string {
   return chars.length > MAX_TITLE ? chars.slice(0, MAX_TITLE - 1).join("") + "…" : title;
 }
 
+/** The text of `enterText` as shown in step titles and error messages: `***` with `{ mask: true }`. */
+export function shownText(text: unknown, options: unknown): string {
+  const mask = !!options && typeof options === "object" && !!(options as { mask?: unknown }).mask;
+  return mask ? "***" : String(text);
+}
+
 /** Step title of `enterText`, for example, `ui5: enter "Poe" into sap.m.Input#id`. */
-export function enterTextTitle(text: unknown, target: string): string {
-  return `ui5: enter ${JSON.stringify(String(text))} into ${target}`;
+export function enterTextTitle(text: unknown, target: string, options?: unknown): string {
+  return `ui5: enter ${JSON.stringify(shownText(text, options))} into ${target}`;
 }
 
 const quiet = new AsyncLocalStorage<boolean>();

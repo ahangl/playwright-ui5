@@ -72,18 +72,15 @@ test.describe("Fiori elements test library", () => {
         (e: Error) => e
       );
 
-    // missing parentheses
     const missingCall = await errorOf((Then.onTheMainPage.onTable() as any).iCheckRows);
     expect(missingCall?.message).toContain(
       "Then onTheMainPage.onTable().iCheckRows must end with a method call, for example ...iCheckRows()"
     );
     expect(missingCall?.stack).toContain("fe.spec.ts");
 
-    // trailing .and
     const trailingAnd = await errorOf((Then.onTheMainPage.onTable().iCheckRows({}, 5) as any).and);
     expect(trailingAnd?.message).toContain("Then onTheMainPage.onTable().iCheckRows({}, 5).and ends with '.and'");
 
-    // page only
     const pageOnly = await errorOf(Then.onTheMainPage);
     expect(pageOnly?.message).toContain("Then onTheMainPage must end with a method call");
 

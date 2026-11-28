@@ -92,6 +92,15 @@ test.describe("SAP IAS authentication", () => {
     expect(path.isAbsolute(statePath)).toBe(true);
   });
 
+  test("timeout: 0 means no limit", async ({ page, context }) => {
+    await fakeLandscape(context, { flow: "onepage" });
+    const started = Date.now();
+    // Becomes true only after 2 s: with a limit of 0 ms, login() would give up.
+    const isLoggedIn = async () => new URL(page.url()).origin === new URL(SITE).origin && Date.now() - started > 2_000;
+    await login(page, { url: SITE, provider: ias({ isLoggedIn }), credentials: USER, timeout: 0 });
+    await expect(page.locator("#shell")).toBeVisible();
+  });
+
   test("identifier-first flow (username, continue, password)", async ({ page, context }) => {
     await fakeLandscape(context, { flow: "identifier-first" });
     await login(page, { url: SITE, provider: ias(), credentials: USER });

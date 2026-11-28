@@ -46,6 +46,22 @@ test.describe("control API (standalone app)", () => {
     await expect(ui5.controls(ROW)).toHaveUI5Count(2);
   });
 
+  test("enterText() with mask: true hides the text in error messages", async ({ ui5 }) => {
+    const errorOf = (p: PromiseLike<unknown>) =>
+      Promise.resolve(p).then(
+        () => undefined,
+        (e: Error) => e
+      );
+    const fromChain = await errorOf(ui5.control(AUTHOR_FILTER).enterText("S3cret", { mask: true }).getNope());
+    expect(fromChain?.message).toContain('.enterText("***", {"mask":true}).getNope() failed');
+    expect(fromChain?.message).not.toContain("S3cret");
+
+    const filter = await ui5.control(AUTHOR_FILTER);
+    const fromControl = await errorOf(filter.enterText("S3cret", { mask: true }).getNope());
+    expect(fromControl?.message).toContain('.enterText("***").getNope() failed');
+    expect(fromControl?.message).not.toContain("S3cret");
+  });
+
   test("returns aggregations as remote controls and objects as handles", async ({ ui5 }) => {
     const rows = await ui5.controls(ROW);
     const first = rows[0];

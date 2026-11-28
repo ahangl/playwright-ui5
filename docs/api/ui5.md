@@ -15,7 +15,7 @@ test("...", async ({ ui5 }) => {
 });
 ```
 
-Every lookup, method call and action first waits until UI5 is idle: no pending requests, timeouts, promises or rendering. Actions also wait until the control is visible, enabled and not busy. The wait is limited by [`waitForUI5Timeout`](../configuration#waitforui5timeout). Most calls take `{ timeout }` to override it once.
+Every lookup, method call and action first waits until UI5 is idle: no pending requests, timeouts, promises or rendering. Actions also wait until the control is visible, enabled and not busy. The wait is limited by [`waitForUI5Timeout`](../configuration#waitforui5timeout). Most calls take `{ timeout }` to override it once. As in Playwright, `0` means no limit.
 
 [Learn more: Usage](../usage)
 
@@ -95,7 +95,7 @@ await ui5.press({ controlType: "sap.m.Button", properties: { text: "Go" } });
 ui5.enterText(
   selector: UI5Selector,
   text: string,
-  options?: { timeout?: number; clearTextFirst?: boolean }
+  options?: { timeout?: number; clearTextFirst?: boolean; mask?: boolean }
 ): Promise<void>
 ```
 
@@ -423,7 +423,7 @@ await go.press({ native: true });
 ### enterText()
 
 ```ts
-control.enterText(text: string, options?: { clearTextFirst?: boolean }): ControlChain<T>
+control.enterText(text: string, options?: { clearTextFirst?: boolean; mask?: boolean }): ControlChain<T>
 ```
 
 Enters text with OPA's `EnterText` action: it focuses the control, types the text and fires `change`. `clearTextFirst` defaults to `true`. It starts right away and returns a chain on the same control.
@@ -432,6 +432,12 @@ Enters text with OPA's `EnterText` action: it focuses the control, types the tex
 await input.enterText("Edgar Allan Poe");
 await input.enterText(" Jr.", { clearTextFirst: false });
 const value = await input.enterText("Poe").getValue();
+```
+
+To keep a secret such as a password out of step titles and error messages, pass `mask: true`. They then show `"***"` instead of the text. Playwright traces still contain the text, in the call to the browser and in DOM snapshots, and so do reports that include traces.
+
+```ts
+await passwordInput.enterText(password, { mask: true });
 ```
 
 ## Chains

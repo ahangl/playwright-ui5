@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- UI5 objects in the browser are untyped. */
 import type { Frame, Locator } from "@playwright/test";
 import { callBridge, type ControlDescriptor, type Serialized } from "../bridge/inject";
-import { enterTextTitle, errorAt, step, formatArgs } from "../util/step";
+import { enterTextTitle, errorAt, shownText, step, formatArgs } from "../util/step";
 import { chainAfter, chainFrom, refreshed } from "./chain";
 
 const REF = Symbol.for("playwright-ui5.ref");
@@ -20,10 +20,8 @@ export interface RemoteContext {
 
 type Ref = { id: string } | { h: string };
 
-// -------------------------------------------------------------------------------------------------
 // Typing helpers: turn a UI5 class type (from @sapui5/types or @openui5/types) into its remote,
 // promise-returning counterpart.
-
 type Primitive = string | number | boolean | bigint | null | undefined | void;
 type UI5ElementLike = { getId(): string; getMetadata(): unknown; getDomRef(...args: never[]): unknown };
 
@@ -72,12 +70,23 @@ type DynamicMethods = { [method: string]: (...args: any[]) => UntypedChain };
 /** Result of a method call on an untyped control/object: awaits to `any`, can be chained further. */
 export type UntypedChain = Promise<any> & ControlChainHelpers & DynamicMethods;
 
+/** Options of {@link UI5Control.enterText}. */
+export interface EnterTextOptions {
+  /** Whether to clear the current value first. Default: `true`. */
+  clearTextFirst?: boolean;
+  /**
+   * Shows `***` instead of the text in step titles and error messages, for example, for passwords.
+   * Playwright traces still contain the text.
+   */
+  mask?: boolean;
+}
+
 /** Helpers of {@link UI5Control} that can be called directly on a control chain. */
 export interface ControlChainHelpers<T = unknown> {
   /** See {@link UI5Control.press}. The chain continues on the same control afterwards. */
   press(options?: { native?: boolean }): ControlChain<T>;
   /** See {@link UI5Control.enterText}. The chain continues on the same control afterwards. */
-  enterText(text: string, options?: { clearTextFirst?: boolean }): ControlChain<T>;
+  enterText(text: string, options?: EnterTextOptions): ControlChain<T>;
   /** See {@link UI5Control.exec}. */
   exec<R, A extends unknown[]>(fn: (control: any, ...args: A) => R, ...args: A): Promise<Remote<Awaited<R>>>;
   /** Playwright locator of the control (resolves the chain first). */
@@ -144,13 +153,11 @@ export type RemoteControl<T = unknown> = UI5ControlActions<T> &
 /** Typed versions of {@link UI5Control.press} / {@link UI5Control.enterText}. */
 interface UI5ControlActions<T> {
   press(options?: { native?: boolean }): ControlChain<T>;
-  enterText(text: string, options?: { clearTextFirst?: boolean }): ControlChain<T>;
+  enterText(text: string, options?: EnterTextOptions): ControlChain<T>;
 }
 
 /** A non-control UI5 object (binding context, model, ...) living in the browser. */
 export type RemoteObject<T = unknown> = UI5Object & (unknown extends T ? DynamicMethods : Promisified<T, UI5Object>);
-
-// -------------------------------------------------------------------------------------------------
 
 /**
  * Encodes a value for the bridge, which decodes it with `deser`. `exec()` sends its arguments as JSON,
@@ -309,13 +316,14 @@ export class UI5Control {
 
   /**
    * Enters text the way OPA does (`EnterText` action: focuses, types, fires change).
-   * `clearTextFirst` defaults to true.
+   * `clearTextFirst` defaults to true. With `mask: true`, step titles and error messages show `***`
+   * instead of the text.
    *
    * Starts right away. Returns a chain on the same control that continues afterwards, for example
    * `await input.enterText("Poe").getValue()`.
    */
-  enterText(text: string, options: { clearTextFirst?: boolean } = {}): ControlChain {
-    const done = step(enterTextTitle(text, `${this.className}#${this.id}`), async () => {
+  enterText(text: string, options: EnterTextOptions = {}): ControlChain {
+    const done = step(enterTextTitle(text, `${this.className}#${this.id}`, options), async () => {
       await callBridge(
         this.ctx.frame,
         "interact",
@@ -324,7 +332,7 @@ export class UI5Control {
       );
       return refreshed(this);
     });
-    return chainAfter(`${this.className}#${this.id}.enterText(${formatArgs([text])})`, done);
+    return chainAfter(`${this.className}#${this.id}.enterText(${formatArgs([shownText(text, options)])})`, done);
   }
 
   /**

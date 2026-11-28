@@ -67,7 +67,7 @@ Opens `url`, logs in with the provider and, with `storageStatePath`, saves cooki
 | `url`              | (required)                             | Absolute URL of the Work Zone site or app. Build it with `new URL(path, baseURL).href`. |
 | `provider`         | `ias()`                                | The [`AuthProvider`](#custom-idp) that performs the login.                              |
 | `credentials`      | [`credentialsFromEnv()`](#credentials) | `{ username, password }`.                                                               |
-| `timeout`          | `60000`                                | Max. ms for the whole login.                                                            |
+| `timeout`          | `60000`                                | Max. ms for the whole login. `0` means no limit.                                        |
 | `storageStatePath` |                                        | Where to save the session, for example, `".auth/user.json"`. Omit to only log in.       |
 
 A relative `url` fails right away with `playwright-ui5: login() needs an absolute url, got "..."`.
@@ -115,7 +115,7 @@ interface AuthProvider {
 interface LoginContext {
   url: string; // the absolute url passed to login()
   credentials: Credentials; // { username: string; password: string }
-  timeout: number; // max. ms for the whole login
+  timeout: number; // max. ms for the whole login, 0 means no limit
 }
 ```
 

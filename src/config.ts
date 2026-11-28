@@ -1,7 +1,8 @@
 export interface UI5Options {
   /**
    * Maximum time in ms to wait for UI5 to become idle (pending requests, timeouts, rendering)
-   * and for controls matched by a selector to appear. Default: `15000`.
+   * and for controls matched by a selector to appear. `0` means no limit, like in Playwright (the test
+   * timeout still applies). Default: `15000`.
    */
   waitForUI5Timeout?: number;
   /**
@@ -13,7 +14,8 @@ export interface UI5Options {
    */
   appFrame?: "auto" | "main" | (string & {});
   /**
-   * Timeout in ms for a single Fiori elements test library (OPA) statement. Default: `30000`.
+   * Timeout in ms for a single Fiori elements test library (OPA) statement. `0` means no limit.
+   * Default: `30000`.
    */
   feTimeout?: number;
   /**

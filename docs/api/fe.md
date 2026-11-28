@@ -28,7 +28,7 @@ Declares the page objects and returns the roots `Given`, `When`, and `Then`. Eac
 
 | Option      | Default                                              | Description                                                                 |
 | ----------- | ---------------------------------------------------- | --------------------------------------------------------------------------- |
-| `timeout`   | [`feTimeout`](../configuration#fetimeout) (30000)    | Max. ms per statement, rounded up to whole seconds.                         |
+| `timeout`   | [`feTimeout`](../configuration#fetimeout) (30000)    | Max. ms per statement, rounded up to whole seconds. `0` means no limit.     |
 | `waitAfter` | [`feWaitAfter`](../configuration#fewaitafter) (true) | `Given` / `When` statements wait until UI5 is idle after their last action. |
 
 ## Page configuration

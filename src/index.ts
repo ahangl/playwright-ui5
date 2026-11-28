@@ -21,6 +21,7 @@ export {
   type ControlChain,
   type ControlChainHelpers,
   type ControlsQuery,
+  type EnterTextOptions,
   type Remote,
   type RemoteControl,
   type RemoteObject,
