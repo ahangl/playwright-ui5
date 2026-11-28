@@ -187,6 +187,9 @@ const BRIDGE_VERSION = "1";
     if ("__pwui5ref" in v) {
       return resolveTarget(v.__pwui5ref as Target);
     }
+    if ("__pwui5date" in v) return new Date(typeof v.__pwui5date === "string" ? v.__pwui5date : NaN);
+    if ("__pwui5num" in v) return Number(v.__pwui5num);
+    if ("__pwui5undef" in v) return undefined;
     const out: Record<string, unknown> = {};
     for (const [k, val] of Object.entries(v)) out[k] = deser(val);
     return out;

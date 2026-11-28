@@ -69,9 +69,13 @@ const ACTIONS = new Set(["press", "enterText"]);
 
 export function describeSelector(selector: UI5Selector): string {
   try {
-    return JSON.stringify(toBrowser(selector), (_k, v) =>
-      v && typeof v === "object" && "__pwui5re" in v ? `/${v.__pwui5re.source}/${v.__pwui5re.flags}` : v
-    );
+    return JSON.stringify(toBrowser(selector), (_k, v) => {
+      if (!v || typeof v !== "object") return v;
+      if ("__pwui5re" in v) return `/${v.__pwui5re.source}/${v.__pwui5re.flags}`;
+      if ("__pwui5date" in v) return v.__pwui5date ?? "Invalid Date";
+      if ("__pwui5num" in v) return v.__pwui5num;
+      return v;
+    });
   } catch {
     return String(selector);
   }

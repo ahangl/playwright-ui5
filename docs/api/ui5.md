@@ -156,7 +156,7 @@ await expect(page.getByText("Saved")).toBeVisible();
 ui5.exec<R, A>(fn: (...args: A) => R, ...args: A): Promise<Remote<R>>
 ```
 
-Runs a function in the app frame after UI5 is idle. The function is serialized, so it can't use variables of the test: pass them as arguments. Returned controls become `RemoteControl`s, other UI5 objects become [remote objects](#remote-objects). For a function that gets a control as its first parameter, use [`control.exec()`](#exec).
+Runs a function in the app frame after UI5 is idle. The function is serialized, so it can't use variables of the test: pass them as arguments. Arguments can be the same values as for [control methods](#control-methods). Returned controls become `RemoteControl`s, other UI5 objects become [remote objects](#remote-objects). For a function that gets a control as its first parameter, use [`control.exec()`](#exec).
 
 ```ts
 const hash = await ui5.exec(() => window.location.hash);
@@ -267,7 +267,7 @@ Every public method of the control runs in the browser and returns a promise. Wi
 - Controls come back as `RemoteControl`s, arrays of controls as `RemoteControl[]`.
 - Other UI5 objects (binding contexts, models, ...) come back as [remote objects](#remote-objects).
 - Plain values (strings, numbers, arrays, plain objects, dates) come back as values.
-- Arguments can be plain values, RegExps, `RemoteControl`s and remote objects. Functions can't be arguments, see [Cookbook](../cookbook#mock-event-parameters).
+- Arguments can be plain values, dates, RegExps, `RemoteControl`s, and remote objects. Functions can't be arguments, see [Cookbook](../cookbook#mock-event-parameters).
 - Aggregation getters take an index, as in wdi5: `table.getItems(0)` returns the first item.
 
 ```ts
@@ -387,7 +387,7 @@ await (await ui5.control(TABLE).locator()).screenshot({ path: "table.png" });
 control.exec<R, A>(fn: (control: any, ...args: A) => R, ...args: A): Promise<Remote<R>>
 ```
 
-Runs a function in the browser with the control as first parameter, after UI5 is idle. The function is serialized, so it can't use variables of the test: pass them as arguments. Return values come back like method results.
+Runs a function in the browser with the control as first parameter, after UI5 is idle. The function is serialized, so it can't use variables of the test: pass them as arguments. Arguments and return values work like those of [control methods](#control-methods).
 
 ```ts
 import type Button from "sap/m/Button";

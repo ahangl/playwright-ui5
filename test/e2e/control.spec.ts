@@ -99,6 +99,27 @@ test.describe("control API (standalone app)", () => {
     expect((sameButton as RemoteControl).id).toBe(go.id);
   });
 
+  test("exec() passes dates, undefined, and non-finite numbers unchanged", async ({ ui5 }) => {
+    const received = await ui5.exec(
+      (date: Date, missing: undefined, nan: number, inf: number, nested: { at: Date }) => [
+        date instanceof Date ? date.toISOString() : typeof date,
+        missing === undefined ? "undefined" : String(missing),
+        Number.isNaN(nan) ? "NaN" : String(nan),
+        inf === -Infinity ? "-Infinity" : String(inf),
+        nested.at instanceof Date ? "nested Date" : typeof nested.at
+      ],
+      new Date(0),
+      undefined,
+      NaN,
+      -Infinity,
+      { at: new Date(0) }
+    );
+    expect(received).toEqual(["1970-01-01T00:00:00.000Z", "undefined", "NaN", "-Infinity", "nested Date"]);
+
+    const go = await ui5.control(GO_BUTTON);
+    expect(await go.exec((_control: any, date: Date) => date instanceof Date, new Date(0))).toBe(true);
+  });
+
   test("passes remote controls as arguments", async ({ ui5 }) => {
     const go = await ui5.control(GO_BUTTON);
     const parent = await go.getParent();
