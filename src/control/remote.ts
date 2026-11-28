@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- UI5 objects in the browser are untyped. */
 import type { Frame, Locator } from "@playwright/test";
 import { callBridge, type ControlDescriptor, type Serialized } from "../bridge/inject";
-import { enterTextTitle, step, formatArgs } from "../util/step";
+import { enterTextTitle, errorAt, step, formatArgs } from "../util/step";
 import { chainAfter, chainFrom, refreshed } from "./chain";
 
 const REF = Symbol.for("playwright-ui5.ref");
@@ -254,15 +254,23 @@ export class UI5Control {
   /** Path of the control's binding context (`getBindingContext(model).getPath()`). */
   getBindingContextPath(modelName?: string): Promise<string | undefined> {
     const args = modelName === undefined ? [] : [modelName];
-    return step(`${this.className}#${this.id}.getBindingContextPath(${formatArgs(args)})`, () =>
-      this.ctx.frame.evaluate(
-        ({ id, modelName }) => {
-          const ctl = (window as any).__pwui5.byId(id);
-          const bc = ctl && ctl.getBindingContext(modelName);
-          return bc ? (bc.getPath() as string) : undefined;
-        },
-        { id: this.id, modelName }
-      )
+    // Captured synchronously, so errors point at the caller's line.
+    const site = new Error();
+    return step(
+      `${this.className}#${this.id}.getBindingContextPath(${formatArgs(args)})`,
+      async () => {
+        try {
+          return await callBridge<string | undefined>(
+            this.ctx.frame,
+            "bindingContextPath",
+            [this.id, modelName, this.ctx.timeout],
+            this.ctx.timeout
+          );
+        } catch (e) {
+          throw errorAt(e instanceof Error ? e.message : String(e), site);
+        }
+      },
+      site
     );
   }
 

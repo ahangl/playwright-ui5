@@ -315,6 +315,13 @@ const BRIDGE_VERSION = "1";
     return describe(resolveTarget(target));
   }
 
+  /** Path of the control's binding context (of the default model or `modelName`), after UI5 is idle. */
+  async function bindingContextPath(id: string, modelName: string | undefined, timeout: number) {
+    await waitForUI5(timeout);
+    const context = resolveTarget({ id }).getBindingContext(modelName);
+    return context ? (context.getPath() as string) : undefined;
+  }
+
   function typeName(v: any): string {
     if (v === null) return "null";
     if (typeof v !== "object" && typeof v !== "function") return typeof v;
@@ -671,6 +678,7 @@ const BRIDGE_VERSION = "1";
     findControl,
     findControls,
     describeTarget,
+    bindingContextPath,
     chain,
     navTo,
     configure,

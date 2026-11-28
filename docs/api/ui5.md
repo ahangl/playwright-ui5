@@ -357,7 +357,7 @@ const items = await table.getAggregation<RemoteControl[]>("items");
 control.getBindingContextPath(modelName?: string): Promise<string | undefined>
 ```
 
-The path of the control's binding context (of the default model or of `modelName`), for example, `"/Books(201)"`. `undefined` if the control has none. To wait for a path, use [`toHaveUI5BindingPath()`](./expect#tohaveui5bindingpath).
+The path of the control's binding context (of the default model or of `modelName`) after UI5 is idle, for example, `"/Books(201)"`. `undefined` if the control has none. Throws if the control no longer exists. To wait for a path, use [`toHaveUI5BindingPath()`](./expect#tohaveui5bindingpath).
 
 ### call()
 

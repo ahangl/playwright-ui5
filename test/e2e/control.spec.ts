@@ -59,6 +59,34 @@ test.describe("control API (standalone app)", () => {
     expect(await context.getProperty("title")).toBe("Wuthering Heights");
   });
 
+  test("getBindingContextPath() waits until UI5 is idle", async ({ ui5 }) => {
+    const [first, second] = await ui5.controls(ROW);
+    const secondPath = await second.getBindingContextPath();
+    expect(await first.getBindingContextPath()).not.toBe(secondPath);
+    await first.exec((row: any, other: any) => {
+      setTimeout(() => row.setBindingContext(other.getBindingContext()), 300);
+    }, second);
+    expect(await first.getBindingContextPath()).toBe(secondPath);
+  });
+
+  test("getBindingContextPath() works after a page reload", async ({ ui5, page }) => {
+    const first = (await ui5.controls(ROW))[0];
+    const path = await first.getBindingContextPath();
+    await page.reload();
+    expect(await first.getBindingContextPath()).toBe(path);
+  });
+
+  test("getBindingContextPath() reports a destroyed control at the test line", async ({ ui5 }) => {
+    const first = (await ui5.controls(ROW))[0];
+    await first.exec((row: any) => row.destroy());
+    const error = await first.getBindingContextPath().then(
+      () => undefined,
+      (e: Error) => e
+    );
+    expect(error?.message).toMatch(/control '.*' does not exist \(anymore\)/);
+    expect(error?.stack?.split("\n").at(-1)).toMatch(/^\s+at .*control\.spec\.ts:\d+:\d+/);
+  });
+
   test("runs functions in the browser", async ({ ui5 }) => {
     const version = await ui5.exec(() => (window as any).sap.ui.version as string);
     expect(version).toMatch(/^1\./);
