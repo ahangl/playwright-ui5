@@ -3,20 +3,7 @@ import type { Frame, Page } from "@playwright/test";
 import type { ResolvedUI5Options } from "../config";
 import { callBridge, ensureBridge } from "../bridge/inject";
 import { cleanStack } from "../util/step";
-
-async function probe(frame: Frame): Promise<{ ui5: boolean; ushell: boolean }> {
-  if (frame.isDetached()) return { ui5: false, ushell: false };
-  try {
-    return await frame.evaluate(() => {
-      const w = window as any;
-      const ui5 = !!(w.sap && w.sap.ui && typeof w.sap.ui.require === "function");
-      return { ui5, ushell: ui5 && !!(w.sap.ushell && w.sap.ushell.Container) };
-    });
-  } catch {
-    // frame navigated or cross-process frame not ready yet
-    return { ui5: false, ushell: false };
-  }
-}
+import { probe, sleep } from "./probe";
 
 async function isVisibleFrame(frame: Frame): Promise<boolean> {
   try {
@@ -100,8 +87,6 @@ async function shellState(main: Frame): Promise<ShellState> {
 }
 
 const isHomeHash = (hash: string) => hash === "" || hash === "#" || /^#Shell-home(?:$|[?&/])/.test(hash);
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Finds the frame that runs the UI5 application under test. */
 export async function resolveAppFrame(page: Page, options: ResolvedUI5Options): Promise<Frame> {

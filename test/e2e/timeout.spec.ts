@@ -78,3 +78,17 @@ test.describe("waitForUI5Timeout: 0", () => {
     expect(await ui5.control(GO_BUTTON).getText()).toBe("Go");
   });
 });
+
+test.describe("waitForUI5Timeout limits the bridge injection", () => {
+  test.use({ ui5Options: { waitForUI5Timeout: 3_000 } });
+
+  test("fails with a clear error when the bridge never gets ready", async ({ page, ui5 }) => {
+    test.setTimeout(30_000);
+    // Never answered, so the bridge's `ready` never resolves, like in an app whose UI5 never
+    // finishes starting.
+    await page.route("**/sap/ui/test/RecordReplay.js", () => undefined);
+    const started = Date.now();
+    await expect(ui5.goTo("/index.html")).rejects.toThrow(/the bridge in frame '.*' wasn't ready within 3000ms/);
+    expect(Date.now() - started).toBeLessThan(15_000);
+  });
+});

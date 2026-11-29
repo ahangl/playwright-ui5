@@ -16,7 +16,65 @@ async function slowUI5InIframes(page: Page, delayMs: number) {
   });
 }
 
+/**
+ * Delays the document of the app iframe, so the iframe exists (on its initial `about:blank`
+ * document) long before its real document commits. A slow `ui5appruntime.html` does the same
+ * in SAP Build Work Zone.
+ */
+async function slowAppIframeDocument(page: Page, delayMs: number) {
+  await page.route("**/index.html", async (route) => {
+    const request = route.request();
+    if (request.resourceType() === "document" && request.frame().parentFrame()) {
+      await new Promise((r) => setTimeout(r, delayMs));
+    }
+    await route.continue();
+  });
+}
+
+/**
+ * Opens a UI5 page in the app iframe first, which navigates to the app at the moment the
+ * bridge assigns `window.__pwui5`. That's a navigation in the middle of the bridge injection.
+ */
+async function navigateAppIframeDuringInjection(page: Page) {
+  const hop = `<!doctype html><html><head>
+<script>
+  Object.defineProperty(window, "__pwui5", {
+    configurable: true,
+    get: function () { return undefined; },
+    set: function (bridge) {
+      location.replace("/index.html");
+      Object.defineProperty(window, "__pwui5", { value: bridge, writable: true, configurable: true });
+    }
+  });
+</script>
+<script id="sap-ui-bootstrap" src="https://ui5.sap.com/1.154.0/resources/sap-ui-core.js" data-sap-ui-async="true"></script>
+</head><body></body></html>`;
+  await page.route("**/test/launchpadHost.html", async (route) => {
+    const response = await route.fetch();
+    const body = (await response.text()).replace('"../index.html"', '"../hop.html"');
+    await route.fulfill({ response, body });
+  });
+  await page.route("**/hop.html", (route) => route.fulfill({ contentType: "text/html", body: hop }));
+}
+
 test.describe("launchpad with apps in an iframe (like SAP Build Work Zone)", () => {
+  test("finds UI5 when the app iframe is still on its initial document", async ({ page, ui5, fe }) => {
+    await slowAppIframeDocument(page, 1_500);
+    await ui5.goTo("/test/launchpadHost.html#Books-display");
+
+    const { Then } = fe.init(pages);
+    await Then.onTheMainPage.iSeeThisPage();
+  });
+
+  test("injects the bridge again when the app iframe navigates during the injection", async ({ page, ui5, fe }) => {
+    await navigateAppIframeDuringInjection(page);
+    await ui5.goTo("/test/launchpadHost.html#Books-display");
+
+    const { Then } = fe.init(pages);
+    await Then.onTheMainPage.iSeeThisPage();
+    expect((await ui5.appFrame()).url()).toContain("/index.html");
+  });
+
   test("finds the app iframe even when UI5 loads in it after the shell is idle", async ({ page, ui5, fe }) => {
     await slowUI5InIframes(page, 2_500);
     await ui5.goTo("/test/launchpadHost.html#Books-display");
@@ -38,6 +96,22 @@ test.describe("launchpad with apps in an iframe (like SAP Build Work Zone)", () 
     await page.evaluate(() => (location.hash = "#Books-display"));
     const go = await ui5.control(GO_BUTTON);
     expect(go.frame).not.toBe(page.mainFrame());
+    expect((await ui5.appFrame()).url()).toContain("/index.html");
+  });
+});
+
+test.describe("waitForUI5Timeout with UI5 that loads late in the app iframe", () => {
+  test.use({ ui5Options: { waitForUI5Timeout: 4_000 } });
+
+  test("gives the bridge injection its own time after UI5 is found", async ({ page, ui5 }) => {
+    // UI5 appears more than 2.5 s into the 4 s wait. Loading the bridge's test modules then
+    // takes another 2 s, which only fits if the injection doesn't share the time already spent.
+    await slowAppIframeDocument(page, 2_500);
+    await page.route("**/sap/ui/test/RecordReplay.js", async (route) => {
+      await new Promise((r) => setTimeout(r, 2_000));
+      await route.continue();
+    });
+    await ui5.goTo("/test/launchpadHost.html#Books-display");
     expect((await ui5.appFrame()).url()).toContain("/index.html");
   });
 });

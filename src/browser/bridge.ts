@@ -66,6 +66,11 @@ const BRIDGE_VERSION = "1";
   if (w.__pwui5 && w.__pwui5.bridgeVersion === BRIDGE_VERSION) {
     return;
   }
+  // The frame navigated after Node found UI5. A bridge installed now would keep a rejected `ready`
+  // and block the retry.
+  if (!(w.sap && w.sap.ui && typeof w.sap.ui.require === "function")) {
+    return;
+  }
 
   const M: Record<string, any> = {};
   const handles = new Map<string, unknown>();
