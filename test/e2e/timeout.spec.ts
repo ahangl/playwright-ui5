@@ -1,12 +1,9 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- UI5 controls inside exec() callbacks are untyped. */
 import { test, expect, type UI5 } from "@ahangl/playwright-ui5";
 import type { Page } from "@playwright/test";
+import { BOOK_PAGES as pages, GO_BUTTON, ROW } from "./helpers";
 
-const GO_BUTTON = { controlType: "sap.m.Button", properties: { text: "Go" } };
 const LATER_BUTTON = { controlType: "sap.m.Button", properties: { text: "Later" } };
-const pages = {
-  onTheMainPage: { ListReport: { appId: "fixture.books", componentId: "BooksList", contextPath: "/Books" } }
-} as const;
 
 /** Each scenario takes this long, longer than the short defaults below. */
 const DELAY = 2_000;
@@ -29,6 +26,7 @@ test.describe("timeout: 0 means no limit, like in Playwright", () => {
   test.use({ ui5Options: { waitForUI5Timeout: 1_000, feTimeout: 1_000 } });
 
   test.beforeEach(async ({ ui5 }) => {
+    // The short defaults are for the calls under test, not for loading the app.
     await ui5.goTo("/index.html", { timeout: 15_000 });
   });
 
@@ -64,7 +62,7 @@ test.describe("timeout: 0 means no limit, like in Playwright", () => {
     await When.onTheMainPage.onFilterBar().iChangeFilterField("Author", "Edgar Allan Poe").and.iExecuteSearch();
     // OPA waits for the slow search request before it checks: longer than the old minimum of 1 s.
     await Then.onTheMainPage.onTable().iCheckRows({}, 2);
-    expect(await ui5.controls({ controlType: "sap.m.ColumnListItem" })).toHaveLength(2);
+    expect(await ui5.controls(ROW)).toHaveLength(2);
   });
 });
 
@@ -90,5 +88,19 @@ test.describe("waitForUI5Timeout limits the bridge injection", () => {
     const started = Date.now();
     await expect(ui5.goTo("/index.html")).rejects.toThrow(/the bridge in frame '.*' wasn't ready within 3000ms/);
     expect(Date.now() - started).toBeLessThan(15_000);
+  });
+});
+
+test.describe("goTo() with a timeout larger than waitForUI5Timeout", () => {
+  test.use({ ui5Options: { waitForUI5Timeout: 1_000 } });
+
+  test("also uses it to load the app and inject the bridge", async ({ page, ui5 }) => {
+    // The bridge gets ready only after 2.5 s, much later than waitForUI5Timeout allows.
+    await page.route("**/sap/ui/test/RecordReplay.js", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 2_500));
+      await route.continue();
+    });
+    await ui5.goTo("/index.html", { timeout: 15_000 });
+    expect(await ui5.control(GO_BUTTON).getText()).toBe("Go");
   });
 });

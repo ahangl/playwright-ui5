@@ -1,10 +1,7 @@
 import { test, expect, type UI5 } from "@ahangl/playwright-ui5";
 import type { APIRequestContext, Page } from "@playwright/test";
 import { discardAuthorDraft } from "./fixture-data";
-
-const pages = {
-  onTheAuthorPage: { ObjectPage: { appId: "fixture.books", componentId: "AuthorsObjectPage", contextPath: "/Authors" } }
-} as const;
+import { AUTHOR_PAGES as pages } from "./helpers";
 
 /** The name as the object page shows it in display mode; empty while the page is in edit mode. */
 const displayedName = (page: Page) =>

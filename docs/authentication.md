@@ -82,19 +82,19 @@ ias(options?: IasOptions): AuthProvider
 
 - Both the one-page form and the identifier-first flow (username, then password).
 - The optional XSUAA IdP selection page (`idpDomain`).
-- Skipping the passwordless/biometric setup prompt.
+- Skipping the passwordless/biometric setup prompt (opt-in, `skipPasswordlessSetup`).
 - Failing fast with the IdP's error message when credentials are wrong.
 - An existing valid session: it opens the URL and skips the form.
 
-| Option                  | Default                  | Description                                                                               |
-| ----------------------- | ------------------------ | ----------------------------------------------------------------------------------------- |
-| `idpDomain`             |                          | IdP to pick on the XSUAA selection page, for example, `"mytenant.accounts.ondemand.com"`. |
-| `usernameSelector`      | `#j_username`            | Username field.                                                                           |
-| `passwordSelector`      | `#j_password`            | Password field.                                                                           |
-| `submitSelector`        | `#logOnFormSubmit`       | Submit button.                                                                            |
-| `errorSelector`         | IAS error elements       | Elements whose text is reported when the login fails.                                     |
-| `skipPasswordlessSetup` | `true`                   | Skip the "set up passwordless / biometric authentication" prompt.                         |
-| `isLoggedIn`            | back on the app's origin | `(page, ctx) => boolean \| Promise<boolean>`: decides when the login is complete.         |
+| Option                  | Default                  | Description                                                                                   |
+| ----------------------- | ------------------------ | --------------------------------------------------------------------------------------------- |
+| `idpDomain`             |                          | IdP to pick on the XSUAA selection page, for example, `"mytenant.accounts.ondemand.com"`.     |
+| `usernameSelector`      | `#j_username`            | Username field.                                                                               |
+| `passwordSelector`      | `#j_password`            | Password field.                                                                               |
+| `submitSelector`        | `#logOnFormSubmit`       | Submit button.                                                                                |
+| `errorSelector`         | IAS error elements       | Elements whose text is reported when the login fails.                                         |
+| `skipPasswordlessSetup` | `false`                  | Skip the "set up passwordless / biometric authentication" prompt. Turn it on if IAS shows it. |
+| `isLoggedIn`            | back on the app's origin | `(page, ctx) => boolean \| Promise<boolean>`: decides when the login is complete.             |
 
 ```ts
 await login(page, { url, provider: ias({ idpDomain: "mytenant.accounts.ondemand.com" }) });

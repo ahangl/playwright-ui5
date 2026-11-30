@@ -61,13 +61,13 @@ Matchers become fields of the selector. See [Locators](./locators) for all field
 
 ## Actions
 
-| OPA5 action                                 | playwright-ui5                                                                                     |
-| ------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `new Press()`                               | `control.press()`                                                                                  |
-| `new EnterText({ text, clearTextFirst })`   | `control.enterText(text, { clearTextFirst })`                                                      |
-| `new Press({ idSuffix: "inner" })`          | `ui5.control({ ...selector, interaction: { idSuffix: "inner" } }).press({ native: true })`         |
-| `new Drag()` / `new Drop()`, `new Scroll()` | Playwright on the DOM element: `(await control.locator()).dragTo(...)`, `scrollIntoViewIfNeeded()` |
-| `pressEnterKey: true` (EnterText)           | `(await ui5.locator({ ...selector, interaction: "focus" })).press("Enter")`                        |
+| OPA5 action                                 | playwright-ui5                                                                                                      |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `new Press()`                               | `control.press()`                                                                                                   |
+| `new EnterText({ text, clearTextFirst })`   | `control.enterText(text)` (`clearTextFirst: false` currently has no effect, see [Known limitations](./limitations)) |
+| `new Press({ idSuffix: "inner" })`          | `ui5.control({ ...selector, interaction: { idSuffix: "inner" } }).press({ native: true })`                          |
+| `new Drag()` / `new Drop()`, `new Scroll()` | Playwright on the DOM element: `(await control.locator()).dragTo(...)`, `scrollIntoViewIfNeeded()`                  |
+| `pressEnterKey: true` (EnterText)           | `(await ui5.locator({ ...selector, interaction: "focus" })).press("Enter")`                                         |
 
 ## Example
 

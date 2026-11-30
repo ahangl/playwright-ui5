@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { deadlineFor, sleep, within } from "../../src/util/time";
 
-test.describe("deadlineFor", () => {
+test.describe("deadlineFor()", () => {
   test("returns Infinity for 0 (no limit)", () => {
     expect(deadlineFor(0)).toBe(Infinity);
   });
@@ -14,7 +14,7 @@ test.describe("deadlineFor", () => {
   });
 });
 
-test.describe("within", () => {
+test.describe("within()", () => {
   test("resolves with the promise's value if it settles in time", async () => {
     expect(await within(Promise.resolve(1), 1_000, "fallback")).toBe(1);
   });
@@ -29,8 +29,10 @@ test.describe("within", () => {
   });
 });
 
-test("sleep resolves after the given time", async () => {
-  const start = Date.now();
-  await sleep(20);
-  expect(Date.now() - start).toBeGreaterThanOrEqual(15);
+test.describe("sleep()", () => {
+  test("resolves after the given time", async () => {
+    const start = Date.now();
+    await sleep(20);
+    expect(Date.now() - start).toBeGreaterThanOrEqual(15);
+  });
 });

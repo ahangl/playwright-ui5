@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { controlLabel, enterTextTitle, formatArgs, shownText } from "../../src/util/format";
 import { shortTitle } from "../../src/util/step";
 
-test.describe("formatArgs", () => {
+test.describe("formatArgs()", () => {
   test("formats values as JSON, regular expressions as literals, and functions as fn", () => {
     expect(formatArgs(["Poe", /x/i, () => 1, 3, { a: 1 }, undefined])).toBe('"Poe", /x/i, fn, 3, {"a":1}, undefined');
   });
@@ -20,7 +20,7 @@ test.describe("formatArgs", () => {
   });
 });
 
-test.describe("shortTitle", () => {
+test.describe("shortTitle()", () => {
   test("keeps titles of up to 150 characters", () => {
     const title = "a".repeat(150);
     expect(shortTitle(title)).toBe(title);
@@ -37,7 +37,7 @@ test.describe("shortTitle", () => {
   });
 });
 
-test.describe("enterText titles", () => {
+test.describe("shownText() and enterTextTitle()", () => {
   test("show the text", () => {
     expect(shownText("Poe", undefined)).toBe("Poe");
     expect(shownText("Poe", { mask: false })).toBe("Poe");
@@ -50,6 +50,8 @@ test.describe("enterText titles", () => {
   });
 });
 
-test("controlLabel joins class name and id", () => {
-  expect(controlLabel({ className: "sap.m.Button", id: "__button0" })).toBe("sap.m.Button#__button0");
+test.describe("controlLabel()", () => {
+  test("joins the class name and the id", () => {
+    expect(controlLabel({ className: "sap.m.Button", id: "__button0" })).toBe("sap.m.Button#__button0");
+  });
 });

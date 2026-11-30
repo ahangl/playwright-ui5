@@ -51,6 +51,16 @@ export const DEFAULT_LAUNCHPAD_IFRAME_SELECTOR = [
   'iframe[id^="application-"]'
 ].join(", ");
 
+/**
+ * The timeout for finding the app frame and loading UI5 and the bridge in it during `goTo`: the
+ * `goTo` timeout, but never stricter than `waitForUI5Timeout`. `0` means no limit.
+ */
+export function loadTimeout(timeout: number | undefined, waitForUI5Timeout: number): number {
+  if (waitForUI5Timeout === 0 || timeout === undefined) return waitForUI5Timeout;
+  if (timeout === 0) return 0;
+  return Math.max(timeout, waitForUI5Timeout);
+}
+
 /** Fills in the defaults of all options that aren't set. */
 export function resolveOptions(options: UI5Options = {}): ResolvedUI5Options {
   return {

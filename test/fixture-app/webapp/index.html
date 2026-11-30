@@ -4,6 +4,15 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Books</title>
+    <!-- The component container takes 100% of its parent's height, so its parents need a height too. -->
+    <style>
+      html,
+      body,
+      #app {
+        height: 100%;
+        margin: 0;
+      }
+    </style>
     <script
       id="sap-ui-bootstrap"
       src="https://ui5.sap.com/1.154.0/resources/sap-ui-core.js"
@@ -17,6 +26,7 @@
   </head>
   <body class="sapUiBody sapUiSizeCompact" id="content">
     <div
+      id="app"
       data-sap-ui-component
       data-name="fixture.books"
       data-id="container"

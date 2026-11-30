@@ -4,10 +4,10 @@ import { test, expect, ias, login } from "@ahangl/playwright-ui5";
 import type { BrowserContext } from "@playwright/test";
 
 /**
- * Simulates the redirect chain of SAP Build Work Zone -> (XSUAA IdP selection) -> SAP IAS login
- * -> back to Work Zone, entirely with request routing. All hosts use the reserved `.test` TLD and
+ * Simulates how SAP Build Work Zone redirects to the SAP IAS login (optionally through the XSUAA IdP
+ * selection page) and back, entirely with request routing. All hosts use the reserved `.test` TLD and
  * every other request is aborted, so nothing ever leaves the machine.
- * (Redirects are done in the page because requests following a fulfilled 302 are not routed.)
+ * The page does the redirects itself, because Playwright doesn't route requests that follow a fulfilled 302.
  */
 const WORKZONE = "https://workzone.example.test";
 const SITE = `${WORKZONE}/site`;
@@ -30,7 +30,7 @@ async function fakeLandscape(context: BrowserContext, options: { flow: Flow; idp
     html(`<form method="post" action="${IAS}/saml2/idp/sso">${fields}
       <button id="logOnFormSubmit" type="submit">Continue</button>${error}</form>`);
 
-  // registered first = lowest priority: block everything that is not explicitly faked
+  // Registered first, so it has the lowest priority: block everything that isn't explicitly faked.
   await context.route("**/*", (route) => route.abort());
 
   await context.route(`${WORKZONE}/**`, (route) => {
@@ -61,7 +61,7 @@ async function fakeLandscape(context: BrowserContext, options: { flow: Flow; idp
     const username = data.get("j_username");
     const password = data.get("j_password");
     if (password === null) {
-      // identifier-first: second page asks for the password
+      // Identifier-first flow: the second page asks for the password.
       return route.fulfill(
         form(
           `<input type="hidden" name="j_username" value="${username}"><input id="j_password" name="j_password" type="password">`
@@ -81,7 +81,7 @@ async function fakeLandscape(context: BrowserContext, options: { flow: Flow; idp
 }
 
 test.describe("SAP IAS authentication", () => {
-  test("one-page form, session stored for reuse", async ({ page, context }, testInfo) => {
+  test("logs in with a one-page form and stores the session", async ({ page, context }, testInfo) => {
     await fakeLandscape(context, { flow: "onepage" });
     const statePath = testInfo.outputPath("state.json");
     await login(page, { url: SITE, provider: ias(), credentials: USER, storageStatePath: statePath });
@@ -101,7 +101,7 @@ test.describe("SAP IAS authentication", () => {
     await expect(page.locator("#shell")).toBeVisible();
   });
 
-  test("identifier-first flow (username, continue, password)", async ({ page, context }) => {
+  test("logs in with the identifier-first flow (username, continue, password)", async ({ page, context }) => {
     await fakeLandscape(context, { flow: "identifier-first" });
     await login(page, { url: SITE, provider: ias(), credentials: USER });
     await expect(page.locator("#shell")).toBeVisible();
@@ -120,7 +120,35 @@ test.describe("SAP IAS authentication", () => {
     ).rejects.toThrow(/did not complete: Sorry, we could not authenticate you/);
   });
 
-  test("rejects a relative url with a clear message", async ({ page }) => {
+  test("skipPasswordlessSetup: true sets the opt-out cookie of the passwordless setup page", async ({
+    page,
+    context
+  }) => {
+    await fakeLandscape(context, { flow: "onepage" });
+    await login(page, { url: SITE, provider: ias({ skipPasswordlessSetup: true }), credentials: USER });
+    const names = (await context.cookies(IAS)).map((cookie) => cookie.name);
+    expect(names).toContain("__HOST-skipPasswordlessAuthnDeviceConfig");
+  });
+
+  test("doesn't set the opt-out cookie by default", async ({ page, context }) => {
+    await fakeLandscape(context, { flow: "onepage" });
+    await login(page, { url: SITE, provider: ias(), credentials: USER });
+    const names = (await context.cookies(IAS)).map((cookie) => cookie.name);
+    expect(names).not.toContain("__HOST-skipPasswordlessAuthnDeviceConfig");
+  });
+
+  test("fails when neither a login form nor the application appears", async ({ page, context }) => {
+    await fakeLandscape(context, { flow: "onepage" });
+    // Registered last, so it wins: the IdP shows a page without a login form.
+    await context.route(`${IAS}/**`, (route) =>
+      route.fulfill({ contentType: "text/html", body: "<!doctype html><p>Down for maintenance</p>" })
+    );
+    await expect(login(page, { url: SITE, provider: ias(), credentials: USER, timeout: 2_000 })).rejects.toThrow(
+      `playwright-ui5 (ias): neither a login form nor the application appeared for ${SITE}`
+    );
+  });
+
+  test("rejects a relative URL with a clear message", async ({ page }) => {
     await expect(
       login(page, { url: "site/launchpad?sap-language=en#Shell-home", provider: ias(), credentials: USER })
     ).rejects.toThrow(

@@ -1,10 +1,22 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- UI5 controls inside exec() callbacks are untyped. */
-import { test, expect, type RemoteControl } from "@ahangl/playwright-ui5";
+import { test, expect, UI5, type RemoteControl, type UI5Selector } from "@ahangl/playwright-ui5";
 import type Button from "sap/m/Button";
+import { AUTHOR_FILTER, GO_BUTTON, ROW, TABLE, errorOf, expectErrorInSpecFile } from "./helpers";
 
-const GO_BUTTON = { controlType: "sap.m.Button", properties: { text: "Go" } };
-const AUTHOR_FILTER = { controlType: "sap.ui.mdc.FilterField", properties: { label: "Author" } };
-const ROW = { controlType: "sap.m.ColumnListItem" };
+/** Places a new sap.m.Input with the given value in the app and returns its selector. */
+async function createInput(ui5: UI5, id: string, value: string): Promise<UI5Selector> {
+  await ui5.exec(
+    async (inputId: string, inputValue: string) => {
+      const [Input] = await new Promise<any[]>((resolve) =>
+        (window as any).sap.ui.require(["sap/m/Input"], (...modules: any[]) => resolve(modules))
+      );
+      new Input(inputId, { value: inputValue }).placeAt(document.body);
+    },
+    id,
+    value
+  );
+  return { id };
+}
 
 test.describe("control API (standalone app)", () => {
   test.beforeEach(async ({ ui5 }) => {
@@ -20,7 +32,7 @@ test.describe("control API (standalone app)", () => {
     expect(go.className).toBe("sap.m.Button");
     expect(await go.getText()).toBe("Go");
     expect(await go.getEnabled()).toBe(true);
-    expect(await go.getProperty("type")).toBeTruthy();
+    expect(await go.getProperty("type")).toBe("Emphasized");
   });
 
   test("supports RegExp in selectors", async ({ ui5 }) => {
@@ -28,7 +40,7 @@ test.describe("control API (standalone app)", () => {
     expect(await go.getText()).toBe("Go");
   });
 
-  test("supports the declarative RegExp notation of wdi5/OPA", async ({ ui5 }) => {
+  test("supports the declarative RegExp notation of wdi5 and OPA", async ({ ui5 }) => {
     const selector = { controlType: "sap.m.Button", properties: { text: { regex: { source: "^g", flags: "i" } } } };
     expect(await ui5.control(selector, { timeout: 3_000 }).getText()).toBe("Go");
   });
@@ -46,12 +58,42 @@ test.describe("control API (standalone app)", () => {
     await expect(ui5.controls(ROW)).toHaveUI5Count(2);
   });
 
+  test("press({ native: true }) clicks the control's DOM element", async ({ ui5 }) => {
+    await ui5.enterText(AUTHOR_FILTER, "Edgar Allan Poe");
+    await ui5.control(GO_BUTTON).press({ native: true });
+    await expect(ui5.controls(ROW)).toHaveUI5Count(2);
+  });
+
+  test("press({ native: true }) fails after the control's timeout if the element is covered", async ({ ui5, page }) => {
+    await page.evaluate(() => {
+      const overlay = document.createElement("div");
+      overlay.style.cssText = "position: fixed; inset: 0; z-index: 100000";
+      document.body.appendChild(overlay);
+    });
+    const started = Date.now();
+    const error = await errorOf(ui5.control(GO_BUTTON, { timeout: 2_000 }).press({ native: true }));
+    expect(error?.message).toMatch(/intercepts pointer events/);
+    expect(Date.now() - started).toBeLessThan(10_000);
+    expectErrorInSpecFile(error);
+  });
+
+  test("enterText() replaces the value", async ({ ui5 }) => {
+    const input = await createInput(ui5, "scratch-input", "Raven");
+    await ui5.enterText(input, "Poe");
+    await expect(ui5.control(input)).toHaveUI5Property("value", "Poe");
+  });
+
+  test("enterText() with clearTextFirst: false appends", async ({ ui5 }) => {
+    test.fail(
+      true,
+      "UI5's RecordReplay.interactWithControl() (1.154) doesn't pass clearTextFirst on to the EnterText action"
+    );
+    const input = await createInput(ui5, "scratch-input", "Ra");
+    await ui5.enterText(input, "ven", { clearTextFirst: false });
+    await expect(ui5.control(input)).toHaveUI5Property("value", "Raven", { timeout: 2_000 });
+  });
+
   test("enterText() with mask: true hides the text in error messages", async ({ ui5 }) => {
-    const errorOf = (p: PromiseLike<unknown>) =>
-      Promise.resolve(p).then(
-        () => undefined,
-        (e: Error) => e
-      );
     const fromChain = await errorOf(ui5.control(AUTHOR_FILTER).enterText("S3cret", { mask: true }).getNope());
     expect(fromChain?.message).toContain('.enterText("***", {"mask":true}).getNope() failed');
     expect(fromChain?.message).not.toContain("S3cret");
@@ -62,7 +104,7 @@ test.describe("control API (standalone app)", () => {
     expect(fromControl?.message).not.toContain("S3cret");
   });
 
-  test("returns aggregations as remote controls and objects as handles", async ({ ui5 }) => {
+  test("returns controls as remote controls and other objects as remote objects", async ({ ui5 }) => {
     const rows = await ui5.controls(ROW);
     const first = rows[0];
     expect(await first.getBindingContextPath()).toBe("/Books(201)");
@@ -73,6 +115,41 @@ test.describe("control API (standalone app)", () => {
     const context = await first.getBindingContext();
     expect(context.className).toMatch(/Context/);
     expect(await context.getProperty("title")).toBe("Wuthering Heights");
+  });
+
+  test("setProperty() and getAggregation() call the UI5 methods", async ({ ui5 }) => {
+    const go = await ui5.control(GO_BUTTON);
+    await go.setProperty("text", "Search");
+    expect(await go.getText()).toBe("Search");
+
+    const items = await (await ui5.control(TABLE)).getAggregation<RemoteControl[]>("items");
+    expect(items).toHaveLength(5);
+    expect(items[0].className).toBe("sap.m.ColumnListItem");
+  });
+
+  test("release() frees a remote object", async ({ ui5 }) => {
+    const [first] = await ui5.controls(ROW);
+    const context = await first.getBindingContext();
+    expect(await context.getPath()).toBe("/Books(201)");
+    await context.release();
+    await expect(context.getPath()).rejects.toThrow(/object handle h\d+ is no longer available/);
+  });
+
+  test("controlOrNull() returns the control when it exists", async ({ ui5 }) => {
+    const go = await ui5.controlOrNull<Button>(GO_BUTTON);
+    expect(go?.className).toBe("sap.m.Button");
+    expect(await go?.getText()).toBe("Go");
+  });
+
+  test("helpers on a chain that doesn't end at a control fail at the test line", async ({ ui5 }) => {
+    const error = await errorOf(
+      ui5
+        .control(GO_BUTTON)
+        .getText()
+        .exec(() => 1)
+    );
+    expect(error?.message).toMatch(/exec\(\) needs a control, but ui5\.control\(.*\)\.getText\(\) returned Go$/);
+    expectErrorInSpecFile(error);
   });
 
   test("getBindingContextPath() waits until UI5 is idle", async ({ ui5 }) => {
@@ -95,15 +172,12 @@ test.describe("control API (standalone app)", () => {
   test("getBindingContextPath() reports a destroyed control at the test line", async ({ ui5 }) => {
     const first = (await ui5.controls(ROW))[0];
     await first.exec((row: any) => row.destroy());
-    const error = await first.getBindingContextPath().then(
-      () => undefined,
-      (e: Error) => e
-    );
+    const error = await errorOf(first.getBindingContextPath());
     expect(error?.message).toMatch(/control '.*' does not exist \(anymore\)/);
-    expect(error?.stack?.split("\n").at(-1)).toMatch(/^\s+at .*control\.spec\.ts:\d+:\d+/);
+    expectErrorInSpecFile(error);
   });
 
-  test("runs functions in the browser", async ({ ui5 }) => {
+  test("exec() runs functions in the browser", async ({ ui5 }) => {
     const version = await ui5.exec(() => (window as any).sap.ui.version as string);
     expect(version).toMatch(/^1\./);
 
@@ -140,21 +214,21 @@ test.describe("control API (standalone app)", () => {
     const go = await ui5.control(GO_BUTTON);
     const parent = await go.getParent();
     const aggregation = await go.exec((control: any) => control.sParentAggregationName as string);
-    // the remote control is resolved to the very same UI5 object in the browser (-1 otherwise)
+    // The remote control is resolved to the same UI5 object in the browser (-1 otherwise).
     expect(await parent.indexOfAggregation(aggregation, go)).toBeGreaterThanOrEqual(0);
   });
 
-  test("waits for controls to become interactable before pressing", async ({ ui5 }) => {
+  test("press() waits until the control is interactable", async ({ ui5 }) => {
     const go = await ui5.control(GO_BUTTON, { timeout: 2_000 });
     await go.exec((control: any) => control.setEnabled(false));
     await expect(go.press()).rejects.toThrow(/is not interactable .*enabled=false/);
 
-    // re-enabled shortly after -> press waits and succeeds
+    // Re-enabled shortly after, so press() waits and succeeds.
     await go.exec((control: any) => setTimeout(() => control.setEnabled(true), 500));
     await go.press();
   });
 
-  test("interaction selects the inner DOM element for the locator", async ({ ui5 }) => {
+  test("the interaction option selects the inner DOM element for locator()", async ({ ui5 }) => {
     const root = await ui5.locator(AUTHOR_FILTER);
     expect(await root.evaluate((el) => el.tagName)).not.toBe("INPUT");
     const input = await ui5.locator({ ...AUTHOR_FILTER, interaction: "focus" });
@@ -171,7 +245,7 @@ test.describe("control API (standalone app)", () => {
     expect(Date.now() - started).toBeLessThan(4_000);
   });
 
-  test("navigates with the app's router", async ({ ui5, page }) => {
+  test("goTo({ route }) navigates with the app's router", async ({ ui5, page }) => {
     await ui5.goTo({ route: "BooksObjectPage", params: { key: "251" }, componentTargetInfo: undefined });
     expect(page.url()).toContain("#/Books(251)");
     await expect(ui5.control({ controlType: "sap.uxap.ObjectPageLayout" })).toBeUI5Visible();
@@ -181,7 +255,16 @@ test.describe("control API (standalone app)", () => {
     );
   });
 
-  test("fails with a helpful message when nothing matches", async ({ ui5 }) => {
+  test("goTo({ route, componentId }) uses the router of that component", async ({ ui5, page }) => {
+    // ComponentSupport prefixes the id from data-settings with the container's id.
+    await ui5.goTo({ route: "BooksObjectPage", params: { key: "251" }, componentId: "container-fixture.books" });
+    expect(page.url()).toContain("#/Books(251)");
+    await expect(ui5.goTo({ route: "BooksList", componentId: "nope" })).rejects.toThrow(
+      "playwright-ui5: component 'nope' does not exist"
+    );
+  });
+
+  test("fails with a clear message when nothing matches", async ({ ui5 }) => {
     await expect(
       ui5.control({ controlType: "sap.m.Button", properties: { text: "Nope" } }, { timeout: 1500 })
     ).rejects.toThrow(/no control found for selector .*Nope/);
@@ -190,7 +273,7 @@ test.describe("control API (standalone app)", () => {
 });
 
 test.describe("control API (app inside an iframe, like SAP Build Work Zone)", () => {
-  test("auto-detects the application iframe", async ({ ui5, page }) => {
+  test("finds the app iframe automatically", async ({ ui5, page }) => {
     await page.goto("/test/iframe.html");
     const frame = await ui5.appFrame();
     expect(frame).not.toBe(page.mainFrame());
@@ -202,14 +285,12 @@ test.describe("control API (app inside an iframe, like SAP Build Work Zone)", ()
     await expect(await ui5.locator(GO_BUTTON)).toBeVisible();
   });
 
-  test("uses an explicit iframe selector", async ({ page, ui5 }) => {
+  test("uses an explicit iframe selector", async ({ page }) => {
     test.info().annotations.push({ type: "option", description: "appFrame: '#application-frame'" });
-    const { UI5 } = await import("@ahangl/playwright-ui5");
     await page.goto("/test/iframe.html");
     const explicit = new UI5(page, { appFrame: "#application-frame" });
     expect((await explicit.appFrame()).url()).toContain("/index.html");
     expect(await (await explicit.control(GO_BUTTON)).getText()).toBe("Go");
-    void ui5;
   });
 
   test("resetAppFrame() and the deprecated resetFrame() forget the app frame", async ({ ui5, page }) => {
@@ -221,5 +302,13 @@ test.describe("control API (app inside an iframe, like SAP Build Work Zone)", ()
     expect(await ui5.appFrame()).toBe(frame);
     ui5.resetFrame();
     expect(ui5["cachedFrame"]).toBeUndefined();
+  });
+});
+
+test.describe("control API without a loaded page", () => {
+  test("goTo('#…') needs a loaded page or a baseURL", async ({ page }) => {
+    await expect(new UI5(page).goTo("#Books-display")).rejects.toThrow(
+      "playwright-ui5: goTo('#...') needs a loaded page or a baseURL"
+    );
   });
 });

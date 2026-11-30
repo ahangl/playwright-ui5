@@ -1,7 +1,7 @@
 import { test, expect } from "@ahangl/playwright-ui5";
 
 // Type test only (npm run typecheck). It is not a Playwright test file and never runs.
-test("a consumer without @sapui5/types", async ({ ui5, fe }) => {
+test("untyped chains compile without @sapui5/types", async ({ ui5, fe }) => {
   const { When, Then } = fe.init({
     onTheMainPage: { ListReport: { appId: "my.app", componentId: "BooksList", contextPath: "/Books" } }
   });

@@ -99,7 +99,7 @@ ui5.enterText(
 ): Promise<void>
 ```
 
-Shortcut for `ui5.control(selector).enterText(text)`, as one step in the report. See [`enterText()`](#entertext).
+Shortcut for `ui5.control(selector).enterText(text)`, as one step in the report. See [`enterText()`](#entertext). `clearTextFirst: false` currently has no effect, see [Known limitations](../limitations).
 
 ```ts
 await ui5.enterText({ controlType: "sap.m.Input", labelFor: { text: "Author" } }, "Edgar Allan Poe");
@@ -118,6 +118,8 @@ Navigates and waits until UI5 is idle:
 - **A path or URL** (`"/index.html"`): `page.goto`, relative to `baseURL`.
 - **A hash** (`"#Books-display"`, `"#/Books(1)"`): changes only the hash of the current page, or of `baseURL` if nothing is loaded yet. In a launchpad or Work Zone, this is intent navigation.
 - **A route** (`UI5Route`): navigates with the app's router (`getRouter().navTo`), without reloading.
+
+The `timeout` also covers finding the app frame and loading UI5 and the bridge in it, when it's `0` or larger than [`waitForUI5Timeout`](../configuration#waitforui5timeout). Use it for apps that start slowly. `page.goto` itself keeps Playwright's `navigationTimeout`.
 
 ```ts
 interface UI5Route {
@@ -279,7 +281,7 @@ const first = await table.getItems(0); // RemoteControl
 await parent.indexOfAggregation("content", go);
 ```
 
-Typing: `ui5.control<Input>(...)` with `import type Input from "sap/m/Input"` types every method from `@sapui5/types`. Without a type parameter, any method name compiles and returns `any` when awaited.
+Typing: `ui5.control<Input>(...)` with `import type Input from "sap/m/Input"` types every method from `@sapui5/types`. An awaited result keeps `null` and `undefined` from the UI5 return type, for example, `RemoteObject<Context> | null | undefined` for `getBindingContext()`. A chain calls through and fails at runtime if a step returns `null`. Without a type parameter, any method name compiles and returns `any` when awaited.
 
 ## Control properties
 
@@ -413,7 +415,7 @@ Reads id, class and DOM reference again and returns a new `RemoteControl`, for e
 control.press(options?: { native?: boolean }): ControlChain<T>
 ```
 
-Presses the control with OPA's `Press` action. It waits until the control is visible, enabled, not busy and not covered by a popup, and picks the right inner element (for example, the icon of a `SearchField`). With `native: true` it's a real Playwright click on the control's DOM element.
+Presses the control with OPA's `Press` action. It waits until the control is visible, enabled, not busy and not covered by a popup, and picks the right inner element (for example, the icon of a `SearchField`). With `native: true` it's a real Playwright click on the control's DOM element, limited by the control's timeout like every other wait.
 
 It starts right away and returns a chain on the same control: `await go.press().getText()`. Awaiting it rejects if the press failed.
 
@@ -428,11 +430,10 @@ await go.press({ native: true });
 control.enterText(text: string, options?: { clearTextFirst?: boolean; mask?: boolean }): ControlChain<T>
 ```
 
-Enters text with OPA's `EnterText` action: it focuses the control, types the text and fires `change`. `clearTextFirst` defaults to `true`. It starts right away and returns a chain on the same control.
+Enters text with OPA's `EnterText` action: it focuses the control, types the text and fires `change`. It starts right away and returns a chain on the same control. `clearTextFirst: false` currently has no effect: the text is always cleared first, see [Known limitations](../limitations).
 
 ```ts
 await input.enterText("Edgar Allan Poe");
-await input.enterText(" Jr.", { clearTextFirst: false });
 const value = await input.enterText("Poe").getValue();
 ```
 

@@ -26,20 +26,25 @@ export interface RemoteContext {
 type Primitive = string | number | boolean | bigint | null | undefined | void;
 type UI5ElementLike = { getId(): string; getMetadata(): unknown; getDomRef(...args: never[]): unknown };
 
-/** Remote representation of a value returned by a UI5 method. */
-export type Remote<R, Self = never> = [R] extends [Primitive]
-  ? R
-  : [R] extends [Self]
-    ? RemoteControl<Self>
-    : R extends Promise<infer P>
-      ? Remote<P, Self>
-      : R extends ReadonlyArray<infer E>
-        ? Array<Remote<E>>
-        : R extends UI5ElementLike
-          ? RemoteControl<R>
-          : R extends Date
-            ? Date
-            : RemoteObject<R>;
+/**
+ * Remote representation of a value returned by a UI5 method. Distributes over unions, so `null`,
+ * `undefined`, and primitive members (for example, of `Context | null | undefined`) stay as they are.
+ */
+export type Remote<R, Self = never> = 0 extends 1 & R
+  ? any
+  : R extends Primitive
+    ? R
+    : [R] extends [Self]
+      ? RemoteControl<Self>
+      : R extends Promise<infer P>
+        ? Remote<P, Self>
+        : R extends ReadonlyArray<infer E>
+          ? Array<Remote<E>>
+          : R extends UI5ElementLike
+            ? RemoteControl<R>
+            : R extends Date
+              ? Date
+              : RemoteObject<R>;
 
 /**
  * A remote method: returns a {@link UI5Chain}. Getters of aggregations (no parameters, returning
@@ -74,7 +79,10 @@ export type UntypedChain = Promise<any> & ControlChainHelpers & DynamicMethods;
 
 /** Options of {@link UI5Control.enterText}. */
 export interface EnterTextOptions {
-  /** Whether to clear the current value first. Default: `true`. */
+  /**
+   * Whether to clear the current value first. Default: `true`. `false` currently has no effect: UI5's
+   * `RecordReplay.interactWithControl()` doesn't pass it on to the `EnterText` action.
+   */
   clearTextFirst?: boolean;
   /**
    * Shows `***` instead of the text in step titles and error messages, for example, for passwords.
@@ -133,7 +141,10 @@ type ControlChainMembers<T> = ControlChainHelpers<T> &
  *
  * Chains are lazy: nothing happens until they are awaited.
  */
-export type UI5Chain<R, Self = never> = Promise<Remote<R, Self>> & ChainMembers<NonNullable<R>, Self>;
+export type UI5Chain<R, Self = never> = Promise<Remote<R, Self>> &
+  // Only the object members of R offer methods: a mapped type over a primitive is the primitive
+  // itself, which would turn the chain into `Promise & string`.
+  ChainMembers<Exclude<R, Primitive>, Self>;
 
 /** Result of `ui5.control<T>()`: the control (when awaited) or a chain of its methods. */
 export type ControlChain<T = unknown> = Promise<RemoteControl<T>> & ControlChainMembers<T>;
@@ -292,7 +303,8 @@ export class UI5Control {
     const done = step(`ui5: press ${controlLabel(this)}`, async () => {
       if (options.native) {
         await callBridge(this.ctx.frame, "waitForUI5", [this.ctx.timeout], this.ctx.timeout);
-        await this.locator().click();
+        // The control's timeout, like every other wait on it. 0 means no limit for Playwright too.
+        await this.locator().click({ timeout: this.ctx.timeout });
       } else {
         await interact(this, { type: "PRESS" });
       }

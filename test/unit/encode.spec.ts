@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { encodeForBrowser, REF } from "../../src/control/encode";
 import { describeSelector } from "../../src/control/selector";
 
-test.describe("encodeForBrowser", () => {
+test.describe("encodeForBrowser()", () => {
   test("keeps JSON values", () => {
     expect(encodeForBrowser("s")).toBe("s");
     expect(encodeForBrowser(1)).toBe(1);
@@ -52,7 +52,7 @@ test.describe("encodeForBrowser", () => {
   });
 });
 
-test.describe("describeSelector", () => {
+test.describe("describeSelector()", () => {
   test("writes regular expressions as literals", () => {
     expect(describeSelector({ id: /^go/i, properties: { text: "Go" } })).toBe(
       '{"id":"/^go/i","properties":{"text":"Go"}}'

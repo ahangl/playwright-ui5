@@ -1,5 +1,5 @@
 import type { Frame, Locator, Page } from "@playwright/test";
-import { resolveOptions, type ResolvedUI5Options, type UI5Options } from "./config";
+import { loadTimeout, resolveOptions, type ResolvedUI5Options, type UI5Options } from "./config";
 import { callBridge, ensureBridge, setBridgeConfig } from "./bridge/inject";
 import type { ControlDescriptor, NavToOptions, Serialized } from "./browser/protocol";
 import { isAppFrameStillValid, resolveAppFrame } from "./frame/resolveAppFrame";
@@ -70,11 +70,16 @@ export class UI5 {
 
   /** The frame that runs the UI5 application (resolved according to the `appFrame` option). */
   async appFrame(): Promise<Frame> {
+    return this.findAppFrame(this.options.waitForUI5Timeout);
+  }
+
+  /** {@link appFrame}, with `timeout` for finding the frame and loading UI5 and the bridge in it. */
+  private async findAppFrame(timeout: number): Promise<Frame> {
     if (this.cachedFrame && (await isAppFrameStillValid(this.page, this.cachedFrame, this.options))) {
       return this.cachedFrame;
     }
-    const frame = await resolveAppFrame(this.page, this.options);
-    await ensureBridge(frame, this.options.waitForUI5Timeout);
+    const frame = await resolveAppFrame(this.page, { ...this.options, waitForUI5Timeout: timeout });
+    await ensureBridge(frame, timeout);
     this.cachedFrame = frame;
     return frame;
   }
@@ -141,12 +146,16 @@ export class UI5 {
    *   `baseURL` if nothing is loaded yet) - in a launchpad or Work Zone this is intent navigation.
    * - `{ route, params }`: navigates with the app's router (`getRouter().navTo`), without reloading.
    * - anything else is passed to `page.goto` (relative URLs use `baseURL`).
+   *
+   * The `timeout` also covers finding the app frame and loading UI5 in it, when it's `0` or larger
+   * than `waitForUI5Timeout`. `page.goto` itself keeps Playwright's `navigationTimeout`.
    */
   async goTo(target: string | UI5Route, options: { timeout?: number } = {}): Promise<void> {
     if (typeof target !== "string") {
       const { route, params, componentId, replace, componentTargetInfo } = target;
       const navigation: NavToOptions = { route, params, componentId, replace, componentTargetInfo };
       await step(`${this.label}: go to route ${route}${params ? " " + JSON.stringify(params) : ""}`, async () => {
+        await this.findAppFrame(loadTimeout(options.timeout, this.options.waitForUI5Timeout));
         const { frame, timeout } = await this.context(options.timeout);
         await callBridge(frame, "navTo", [navigation, timeout], timeout);
         await withoutSteps(() => this.waitForUI5(options));
@@ -163,6 +172,7 @@ export class UI5 {
       }
       await this.page.goto(url);
       this.resetAppFrame();
+      await this.findAppFrame(loadTimeout(options.timeout, this.options.waitForUI5Timeout));
       await withoutSteps(() => this.waitForUI5(options));
     });
   }

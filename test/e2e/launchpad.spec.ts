@@ -1,19 +1,30 @@
 import { test, expect } from "@ahangl/playwright-ui5";
 import type { Page } from "@playwright/test";
 import type Button from "sap/m/Button";
+import { BOOK_PAGES as pages, GO_BUTTON, errorOf } from "./helpers";
 
-const pages = {
-  onTheMainPage: { ListReport: { appId: "fixture.books", componentId: "BooksList", contextPath: "/Books" } }
-} as const;
-const GO_BUTTON = { controlType: "sap.m.Button", properties: { text: "Go" } };
-
-/** Delays UI5 bootstrapping inside iframes, so the app iframe exists long before UI5 runs in it. */
-async function slowUI5InIframes(page: Page, delayMs: number) {
-  await page.route("https://ui5.sap.com/**/sap-ui-core.js", async (route) => {
-    const frame = route.request().frame();
-    if (frame.parentFrame()) await new Promise((r) => setTimeout(r, delayMs));
+/**
+ * Delays UI5 bootstrapping inside the app iframe, so its document is loaded long before UI5 runs in
+ * it. The top window loads the same sap-ui-core.js first, and the iframe would get it from the
+ * memory cache without a request. So the iframe's index.html loads it under a URL of its own.
+ * Returns whether the delay happened.
+ */
+async function slowUI5InIframes(page: Page, delayMs: number): Promise<() => boolean> {
+  let delayed = false;
+  await page.route("**/index.html", async (route) => {
+    const request = route.request();
+    if (request.resourceType() !== "document" || !request.frame().parentFrame()) return route.continue();
+    const response = await route.fetch();
+    const body = (await response.text()).replace("/sap-ui-core.js", "/sap-ui-core.js?in-iframe");
+    await route.fulfill({ response, body });
+  });
+  // A regex: `?` has a special meaning in URL globs.
+  await page.route(/\/sap-ui-core\.js\?in-iframe$/, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, delayMs));
+    delayed = true;
     await route.continue();
   });
+  return () => delayed;
 }
 
 /**
@@ -76,10 +87,11 @@ test.describe("launchpad with apps in an iframe (like SAP Build Work Zone)", () 
   });
 
   test("finds the app iframe even when UI5 loads in it after the shell is idle", async ({ page, ui5, fe }) => {
-    await slowUI5InIframes(page, 2_500);
+    const wasDelayed = await slowUI5InIframes(page, 2_500);
     await ui5.goTo("/test/launchpadHost.html#Books-display");
 
     const frame = await ui5.appFrame();
+    expect(wasDelayed()).toBe(true);
     expect(frame).not.toBe(page.mainFrame());
     expect(frame.url()).toContain("/index.html");
 
@@ -97,6 +109,27 @@ test.describe("launchpad with apps in an iframe (like SAP Build Work Zone)", () 
     const go = await ui5.control(GO_BUTTON);
     expect(go.frame).not.toBe(page.mainFrame());
     expect((await ui5.appFrame()).url()).toContain("/index.html");
+  });
+});
+
+test.describe("Shell page objects", () => {
+  const pagesWithShell = { ...pages, onTheShell: { Shell: {} } } as const;
+
+  test("run in the top-level frame, the other page objects in the app iframe", async ({ ui5, fe }) => {
+    await ui5.goTo("/test/launchpadHost.html#Books-display");
+    const { When, Then } = fe.init(pagesWithShell, { timeout: 2_000 });
+    await Then.onTheMainPage.iSeeThisPage();
+    // The stand-in launchpad has no real shell header, so the statement fails - in the top-level frame.
+    const error = await errorOf(When.onTheShell.iNavigateHome());
+    expect(error?.message).toContain("Ran in the top-level frame");
+  });
+
+  test("navigate in the launchpad window of the FLP sandbox", async ({ page, ui5, fe }) => {
+    await ui5.goTo("/test/flpSandbox.html#Books-display");
+    const { When, Then } = fe.init(pagesWithShell);
+    await Then.onTheMainPage.iSeeThisPage();
+    await When.onTheShell.iNavigateHome();
+    await expect.poll(() => new URL(page.url()).hash).toMatch(/^(#Shell-home)?$/);
   });
 });
 
@@ -132,7 +165,7 @@ test.describe("controls in the launchpad shell", () => {
 });
 
 test.describe("navigating back to the launchpad home", () => {
-  test("switches back to the launchpad frame", async ({ page, ui5 }) => {
+  test("switches back to the top-level frame", async ({ page, ui5 }) => {
     await ui5.goTo("/test/launchpadHost.html#Books-display");
     const go = await ui5.control(GO_BUTTON);
     expect(go.frame).not.toBe(page.mainFrame());
@@ -142,8 +175,8 @@ test.describe("navigating back to the launchpad home", () => {
   });
 });
 
-test.describe("launchpad with embedded apps (ushell sandbox)", () => {
-  test("launchpad home resolves to the main frame without waiting for an app", async ({ page, ui5 }) => {
+test.describe("launchpad with embedded apps (FLP sandbox)", () => {
+  test("the launchpad home resolves to the top-level frame without waiting for an app", async ({ page, ui5 }) => {
     await ui5.goTo("/test/flpSandbox.html");
     const started = Date.now();
     await ui5.waitForUI5();

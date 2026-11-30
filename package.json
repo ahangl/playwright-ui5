@@ -46,7 +46,7 @@
     "typecheck": "npm run build --silent && tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.browser.json && tsc --noEmit -p test/types/without-sapui5 && tsc --noEmit -p test/types/with-sapui5",
     "start:app": "cd test/fixture-app && ui5 serve --port 8080",
     "test": "npm run build && playwright test --project=unit --project=local",
-    "test:unit": "playwright test --project=unit",
+    "test:unit": "playwright test -c playwright.unit.config.ts",
     "test:workzone": "npm run build && playwright test --project=workzone",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",

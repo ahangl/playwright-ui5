@@ -18,7 +18,7 @@ function errorWithStack(...frames: string[]): Error {
 const USER_FRAME = "t (/project/test/a.spec.ts:3:4)";
 const LIBRARY_FRAMES = ["f (/project/node_modules/lib/a.js:1:1)", "node:internal/process/task_queues:95:5"];
 
-test.describe("parseStackFrame", () => {
+test.describe("parseStackFrame()", () => {
   test("reads a stack frame with a function name", () => {
     expect(parseStackFrame("    at fn (/a/b.ts:1:2)")).toEqual({ file: "/a/b.ts", line: 1, column: 2 });
   });
@@ -42,7 +42,7 @@ test.describe("parseStackFrame", () => {
   });
 });
 
-test.describe("isLibraryStackFrame", () => {
+test.describe("isLibraryStackFrame()", () => {
   test("treats node internals and node_modules as library code", () => {
     expect(isLibraryStackFrame("node:internal/x")).toBe(true);
     expect(isLibraryStackFrame("/p/node_modules/x.js")).toBe(true);
@@ -59,7 +59,7 @@ test.describe("isLibraryStackFrame", () => {
   });
 });
 
-test.describe("callerLocation", () => {
+test.describe("callerLocation()", () => {
   test("returns the first stack frame of user code", () => {
     expect(callerLocation(errorWithStack(...LIBRARY_FRAMES, USER_FRAME))).toEqual({
       file: "/project/test/a.spec.ts",
@@ -73,7 +73,7 @@ test.describe("callerLocation", () => {
   });
 });
 
-test.describe("cleanStack", () => {
+test.describe("cleanStack()", () => {
   test("removes library stack frames and keeps the message", () => {
     const error = cleanStack(errorWithStack(LIBRARY_FRAMES[0], USER_FRAME, LIBRARY_FRAMES[1]));
     expect(error.stack).toBe(`Error: boom\n    at ${USER_FRAME}`);
@@ -84,7 +84,7 @@ test.describe("cleanStack", () => {
   });
 });
 
-test.describe("errorAt", () => {
+test.describe("errorAt()", () => {
   test("creates an error located only at the user's line", () => {
     const error = errorAt("failed", errorWithStack(...LIBRARY_FRAMES, USER_FRAME));
     expect(error.message).toBe("failed");
@@ -96,7 +96,7 @@ test.describe("errorAt", () => {
   });
 });
 
-test.describe("errorAtSite", () => {
+test.describe("errorAtSite()", () => {
   test("keeps the message of an error and the string form of other values", () => {
     const site = errorWithStack(USER_FRAME);
     expect(errorAtSite(new Error("failed"), site).message).toBe("failed");

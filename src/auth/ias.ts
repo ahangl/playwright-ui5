@@ -19,7 +19,7 @@ export interface IasOptions {
   errorSelector?: string;
   /**
    * Skip the "set up passwordless / biometric authentication" interstitial of SAP IAS by setting
-   * its opt-out cookie. Default: `true`.
+   * its opt-out cookie. Default: `false`.
    */
   skipPasswordlessSetup?: boolean;
   /**
@@ -45,7 +45,7 @@ const PASSWORDLESS_COOKIE = "__HOST-skipPasswordlessAuthnDeviceConfig";
  */
 export function ias(options: IasOptions = {}): AuthProvider {
   const selectors = { ...DEFAULTS, ...options };
-  const skipPasswordless = options.skipPasswordlessSetup ?? true;
+  const skipPasswordless = options.skipPasswordlessSetup ?? false;
 
   return {
     name: "ias",
@@ -87,10 +87,16 @@ export function ias(options: IasOptions = {}): AuthProvider {
 
       if (skipPasswordless) {
         const loginOrigin = new URL(page.url()).origin;
+        // Only `url`: Playwright rejects a cookie with both `url` and `path`, and derives path "/" from the URL.
         await page
           .context()
-          .addCookies([{ name: PASSWORDLESS_COOKIE, value: "true", url: loginOrigin, secure: true, path: "/" }])
-          .catch(() => undefined);
+          .addCookies([{ name: PASSWORDLESS_COOKIE, value: "true", url: loginOrigin, secure: true }])
+          .catch((e: unknown) => {
+            // Best effort: without the cookie, the login still works unless IAS shows the setup page.
+            console.warn(
+              `playwright-ui5 (ias): couldn't set the passwordless opt-out cookie: ${e instanceof Error ? e.message : String(e)}`
+            );
+          });
       }
 
       await username.fill(ctx.credentials.username);

@@ -21,7 +21,7 @@ const CHECK_ROWS: FeStep[] = [
 /** `onTheMainPage.onTable()` */
 const ON_TABLE: FeStep[] = CHECK_ROWS.slice(0, 3);
 
-test.describe("tidyOpaError", () => {
+test.describe("tidyOpaError()", () => {
   test("drops the Callstack section and collapses repeated lines", () => {
     const message = "Failed\nline A\nline A\nline A\nline B\nCallstack:\n    at x (y.js:1:1)";
     expect(tidyOpaError(message)).toBe("Failed\nline A\n    (repeated 2x)\nline B");
@@ -33,13 +33,13 @@ test.describe("tidyOpaError", () => {
   });
 });
 
-test.describe("describeSteps", () => {
+test.describe("describeSteps()", () => {
   test("writes the statement as in the test", () => {
     expect(describeSteps(CHECK_ROWS)).toBe("onTheMainPage.onTable().iCheckRows({}, 2)");
   });
 });
 
-test.describe("lastCalledMethod", () => {
+test.describe("lastCalledMethod()", () => {
   test("returns the name of the last called method", () => {
     expect(lastCalledMethod(CHECK_ROWS)).toBe("iCheckRows");
     expect(lastCalledMethod(ON_TABLE)).toBe("onTable");
@@ -50,7 +50,7 @@ test.describe("lastCalledMethod", () => {
   });
 });
 
-test.describe("missingCallMessage", () => {
+test.describe("missingCallMessage()", () => {
   test("explains a trailing .and", () => {
     expect(missingCallMessage("When x.and", [...CHECK_ROWS, { property: "and" }], "and")).toBe(
       "playwright-ui5: When x.and ends with '.and' - add the next method call after it, or remove it"
@@ -70,7 +70,7 @@ test.describe("missingCallMessage", () => {
   });
 });
 
-test.describe("emptyStatementMessage", () => {
+test.describe("emptyStatementMessage()", () => {
   test("explains an accessor that was only called", () => {
     expect(emptyStatementMessage("then", "Then x", ON_TABLE)).toBe(
       "playwright-ui5: Then x checks nothing - onTable() only selects a part of the page, call one of its methods: ...onTable().<method>()"
@@ -87,7 +87,7 @@ test.describe("emptyStatementMessage", () => {
   });
 });
 
-test.describe("describeFrameUrl", () => {
+test.describe("describeFrameUrl()", () => {
   test("drops the query string", () => {
     expect(describeFrameUrl("https://host.example/site?token=abc#Shell-home")).toBe(
       "https://host.example/site#Shell-home"
@@ -99,7 +99,7 @@ test.describe("describeFrameUrl", () => {
   });
 });
 
-test.describe("failureMessage", () => {
+test.describe("failureMessage()", () => {
   test("shows the error, the last log entries, and where the statement ran", () => {
     const log = [
       { ok: true, message: "a" },

@@ -2,16 +2,7 @@
 import { test, expect, type RemoteControl } from "@ahangl/playwright-ui5";
 import type Table from "sap/m/Table";
 import type Button from "sap/m/Button";
-
-const TABLE = { controlType: "sap.m.Table" };
-const GO_BUTTON = { controlType: "sap.m.Button", properties: { text: "Go" } };
-
-async function errorOf(p: PromiseLike<unknown>): Promise<Error | undefined> {
-  return Promise.resolve(p).then(
-    () => undefined,
-    (e: Error) => e
-  );
-}
+import { AUTHOR_FILTER, GO_BUTTON, TABLE, errorOf, expectErrorInSpecFile } from "./helpers";
 
 test.describe("fluent chaining", () => {
   test.beforeEach(async ({ ui5 }) => {
@@ -26,7 +17,7 @@ test.describe("fluent chaining", () => {
     expect(await ui5.control<Button>(GO_BUTTON).getText()).toBe("Go");
   });
 
-  test("index shortcut for aggregations, like wdi5", async ({ ui5 }) => {
+  test("getItems(0) returns the item at that index, like in wdi5", async ({ ui5 }) => {
     const table = await ui5.control<Table>(TABLE);
     const items = await table.getItems();
     expect(items).toHaveLength(5);
@@ -55,13 +46,13 @@ test.describe("fluent chaining", () => {
     expect(error?.message).toMatch(/✔ ui5\.control\(.*\) → sap\.m\.Table#/);
     expect(error?.message).toMatch(/✔ getItems\(0\) → sap\.m\.ColumnListItem#/);
     expect(error?.message).toContain("✘ getNope()");
-    expect(error?.stack?.split("\n").at(-1)).toMatch(/^\s+at .*chain\.spec\.ts:\d+:\d+/);
+    expectErrorInSpecFile(error);
   });
 
   test("reports an index out of range", async ({ ui5 }) => {
     const error = await errorOf(ui5.control(TABLE).getItems(99).getId());
     expect(error?.message).toContain("index 99 out of range (getItems() returned 5 items)");
-    expect(error?.stack).toContain("chain.spec.ts");
+    expectErrorInSpecFile(error);
   });
 
   test("reports null or undefined in the middle of a chain", async ({ ui5 }) => {
@@ -74,17 +65,17 @@ test.describe("fluent chaining", () => {
     expect(error?.message).toMatch(
       /no control found for selector \{"id":"nope"\} within 500ms\n {2}in ui5\.control\(.*\)\.getText\(\)/
     );
-    expect(error?.stack).toContain("chain.spec.ts");
+    expectErrorInSpecFile(error);
   });
 
   test("chains continue after press() and enterText()", async ({ ui5 }) => {
     expect(await ui5.control<Button>(GO_BUTTON).press().getText()).toBe("Go");
 
-    const author = await ui5.control({ controlType: "sap.ui.mdc.FilterField", properties: { label: "Author" } });
+    const author = await ui5.control(AUTHOR_FILTER);
     const conditions = await author.enterText("Edgar Allan Poe").getConditions();
     expect(conditions).toHaveLength(1);
 
-    // awaiting an action without continuing resolves to the control
+    // Awaiting an action without continuing resolves to the control.
     const pressed = await ui5.control(GO_BUTTON).press();
     expect(pressed.className).toBe("sap.m.Button");
   });
@@ -95,17 +86,27 @@ test.describe("fluent chaining", () => {
 
     const direct = await errorOf(go.press());
     expect(direct?.message).toMatch(/is not interactable/);
-    expect(direct?.stack?.split("\n").at(-1)).toMatch(/^\s+at .*chain\.spec\.ts:\d+:\d+/);
+    expectErrorInSpecFile(direct);
 
     const shortcut = await errorOf(ui5.press(GO_BUTTON, { timeout: 1_000 }));
     expect(shortcut?.message).toMatch(/is not interactable/);
-    expect(shortcut?.stack?.split("\n").at(-1)).toMatch(/^\s+at .*chain\.spec\.ts:\d+:\d+/);
+    expectErrorInSpecFile(shortcut);
   });
 
   test("an action resolves to the freshly described control", async ({ ui5 }) => {
-    const pressed = await ui5.control(GO_BUTTON).press();
-    expect(pressed.domRefId).toBe((await pressed.reload()).domRefId);
-    // the retrying matchers re-read the control of an action chain
+    // Looked up while hidden, so its description has no DOM element.
+    const go = await ui5.control(GO_BUTTON);
+    await go.exec((control: any) => control.setVisible(false));
+    await ui5.waitForUI5();
+    const hidden = await go.reload();
+    expect(hidden.domRefId).toBeNull();
+
+    // press() waits until the control can be pressed, then describes it again.
+    await go.exec((control: any) => setTimeout(() => control.setVisible(true), 500));
+    const pressed = await hidden.press();
+    expect(pressed.domRefId).toBe(go.domRefId);
+
+    // The retrying matchers re-read the control of an action chain.
     await expect(ui5.control(GO_BUTTON).press()).toBeUI5Enabled({ timeout: 2_000 });
   });
 
@@ -125,12 +126,12 @@ test.describe("fluent chaining", () => {
     expect(await ui5.controlOrNull({ id: button.id }, { timeout: 500 })).toBeNull();
   });
 
-  test("a failed action rejects the chain and later steps do not run", async ({ ui5 }) => {
+  test("a failed action rejects the chain and later steps don't run", async ({ ui5 }) => {
     const go = await ui5.control(GO_BUTTON, { timeout: 1_000 });
     await go.exec((control: any) => control.setEnabled(false));
     const error = await errorOf(go.press().setText("changed"));
     expect(error?.message).toMatch(/is not interactable .*enabled=false/);
-    expect(error?.stack).toContain("chain.spec.ts");
+    expectErrorInSpecFile(error);
     await go.exec((control: any) => control.setEnabled(true));
     expect(await go.getText()).toBe("Go");
   });
@@ -139,7 +140,7 @@ test.describe("fluent chaining", () => {
     const table = await ui5.control(TABLE);
     const row = (await table.getItems(0)) as RemoteControl;
     expect(await row.getBindingContext().getPath()).toBe("/Books(201)");
-    // a remote control passed as an argument is still the same UI5 object in the browser
+    // A remote control passed as an argument is still the same UI5 object in the browser.
     expect(await table.indexOfItem(row)).toBe(0);
   });
 });

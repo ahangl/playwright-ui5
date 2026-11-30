@@ -51,6 +51,8 @@ await ui5.control(selector, { timeout: 30_000 }).press();
 
 A `timeout` given to `ui5.control()` also applies to later calls on the returned control.
 
+After a navigation, finding the app frame and loading UI5 and the bridge in it also use `waitForUI5Timeout`. Only [`ui5.goTo()`](./api/ui5#ui5-goto) with a larger `timeout` (or `0`) uses its own.
+
 As in Playwright, `0` means no limit: the call waits until UI5 is idle or the control appears, or until the test timeout ends the test.
 
 ### feTimeout

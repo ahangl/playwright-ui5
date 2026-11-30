@@ -12,4 +12,5 @@ description: "What playwright-ui5 doesn't support yet, and the workarounds."
 - **Custom page extensions:** `fe.init` creates the `sap.fe.test` page objects from the page configuration only. Own actions and assertions added to a page object (OPA's additional page definitions) aren't supported. Use the control API for them.
 - **MFA** isn't supported by the login providers. Use a technical test user without MFA.
 - **Functions can't be arguments** of control methods. Use `exec`, see [Cookbook](./cookbook#mock-event-parameters).
+- **`enterText(text, { clearTextFirst: false })` has no effect.** UI5's `RecordReplay.interactWithControl()` doesn't pass `clearTextFirst` on to OPA's `EnterText` action, so the text is always cleared first.
 - **`ignoreAutoWaitUrls` for `fetch`** needs the `ui5` fixture. With `new UI5(page, options)` only XHR requests are ignored.
