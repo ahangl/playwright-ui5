@@ -1,10 +1,13 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- UI5 objects in the browser are untyped. */
 import type { Frame, Locator } from "@playwright/test";
-import { callBridge, type ControlDescriptor, type Serialized } from "../bridge/inject";
-import { enterTextTitle, errorAt, shownText, step, formatArgs } from "../util/step";
-import { chainAfter, chainFrom, refreshed } from "./chain";
+import { callBridge } from "../bridge/inject";
+import type { ControlDescriptor, InteractOptions, Serialized } from "../browser/protocol";
+import { controlLabel, enterTextTitle, formatArgs, shownText } from "../util/format";
+import { errorAtSite } from "../util/stack";
+import { step } from "../util/step";
+import { createChainAfterAction, createChainFromRef, refreshOrKeep } from "./chain";
+import { encodeArgs, REF } from "./encode";
 
-const REF = Symbol.for("playwright-ui5.ref");
 const CTX = Symbol.for("playwright-ui5.ctx");
 
 /** Frame and timeout of a remote control (internal). */
@@ -17,8 +20,6 @@ export interface RemoteContext {
   frame: Frame;
   timeout: number;
 }
-
-type Ref = { id: string } | { h: string };
 
 // Typing helpers: turn a UI5 class type (from @sapui5/types or @openui5/types) into its remote,
 // promise-returning counterpart.
@@ -54,8 +55,9 @@ type ChainMethod<F, T> = F extends (...args: infer A) => infer R
     : (...args: A) => UI5Chain<R, T>
   : never;
 
-type Promisified<T, Exclude> = {
-  [K in keyof T as K extends keyof Exclude ? never : T[K] extends (...args: any[]) => any ? K : never]: ChainMethod<
+/** The methods of `T` as remote methods, except those that `Excluded` defines itself. */
+type Promisified<T, Excluded> = {
+  [K in keyof T as K extends keyof Excluded ? never : T[K] extends (...args: any[]) => any ? K : never]: ChainMethod<
     T[K],
     T
   >;
@@ -159,58 +161,43 @@ interface UI5ControlActions<T> {
 /** A non-control UI5 object (binding context, model, ...) living in the browser. */
 export type RemoteObject<T = unknown> = UI5Object & (unknown extends T ? DynamicMethods : Promisified<T, UI5Object>);
 
-/**
- * Encodes a value for the bridge, which decodes it with `deser`. `exec()` sends its arguments as JSON,
- * which would turn dates into strings and `undefined` array entries, `NaN`, and `Infinity` into `null`,
- * so those get markers too.
- */
-export function toBrowser(value: unknown): unknown {
-  if (value instanceof RegExp) return { __pwui5re: { source: value.source, flags: value.flags } };
-  if (value instanceof Date) return { __pwui5date: Number.isNaN(value.getTime()) ? null : value.toISOString() };
-  if (typeof value === "number" && !Number.isFinite(value)) return { __pwui5num: String(value) };
-  if (value && (typeof value === "object" || typeof value === "function") && REF in (value as object)) {
-    return { __pwui5ref: (value as any)[REF] as Ref };
-  }
-  if (Array.isArray(value)) return value.map((v) => (v === undefined ? { __pwui5undef: 1 } : toBrowser(v)));
-  if (value && typeof value === "object" && Object.getPrototypeOf(value) === Object.prototype) {
-    const out: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(value)) out[k] = toBrowser(v);
-    return out;
-  }
-  return value;
-}
-
-export function fromBrowser(value: Serialized, ctx: RemoteContext): unknown {
-  switch (value.t) {
-    case "u":
+/** Converts a value returned by the bridge: controls and objects become remote ones. */
+export function decodeFromBrowser(value: Serialized, ctx: RemoteContext): unknown {
+  switch (value.kind) {
+    case "undefined":
       return undefined;
-    case "v":
-      return value.v;
-    case "d":
-      return new Date(value.v);
-    case "a":
-      return value.v.map((v) => fromBrowser(v, ctx));
-    case "c":
-      return createRemoteControl(ctx, value.d);
-    case "o":
-      return createRemoteObject(ctx, value.h, value.className, value.methods);
+    case "value":
+      return value.value;
+    case "date":
+      return new Date(value.iso);
+    case "array":
+      return value.items.map((item) => decodeFromBrowser(item, ctx));
+    case "control":
+      return createRemoteControl(ctx, value.control);
+    case "object":
+      return createRemoteObject(ctx, value.handle, value.className, value.methods);
   }
 }
 
+/** Makes the browser-side methods named in `target.methods` callable as `target.<method>(...)`. */
 function withDynamicMethods<T extends { methods: readonly string[]; call(name: string, ...args: unknown[]): unknown }>(
   target: T
 ): T {
   return new Proxy(target, {
-    get(t, prop, receiver) {
-      if (prop in t) return Reflect.get(t, prop, receiver);
-      if (typeof prop === "string" && t.methods.includes(prop)) {
-        return (...args: unknown[]) => t.call(prop, ...args);
+    get(proxied, prop, receiver) {
+      if (prop in proxied) return Reflect.get(proxied, prop, receiver);
+      if (typeof prop === "string" && proxied.methods.includes(prop)) {
+        return (...args: unknown[]) => proxied.call(prop, ...args);
       }
       return undefined;
     }
   });
 }
 
+/**
+ * A UI5 control living in the browser, with helpers that run in Node. Usually used as a
+ * {@link RemoteControl}, which also offers the control's own methods.
+ */
 export class UI5Control {
   /** Global id of the control. */
   readonly id: string;
@@ -240,7 +227,7 @@ export class UI5Control {
 
   /**
    * Playwright locator for the control's root DOM element. Use it for native interactions,
-   * `expect(...).toBeVisible()`, screenshots, etc.
+   * `expect(...).toBeVisible()`, and screenshots.
    */
   locator(): Locator {
     const id = (this.domRefId ?? this.id).replace(/\\/g, "\\\\").replace(/"/g, '\\"');
@@ -249,13 +236,15 @@ export class UI5Control {
 
   /** Calls any method of the control in the browser. Returns a chain (see {@link UI5Chain}). */
   call<R = unknown>(method: string, ...args: unknown[]): Promise<R> {
-    return chainFrom(this.ctx, { id: this.id }, `${this.className}#${this.id}`, method, args);
+    return createChainFromRef(this.ctx, { id: this.id }, controlLabel(this), method, args);
   }
 
+  /** Value of the control's property `name` (`getProperty(name)` in the browser). */
   getProperty<R = unknown>(name: string): Promise<R> {
     return this.call<R>("getProperty", name);
   }
 
+  /** Sets the control's property `name` (`setProperty(name, value)` in the browser). */
   async setProperty(name: string, value: unknown): Promise<void> {
     await this.call("setProperty", name, value);
   }
@@ -265,23 +254,26 @@ export class UI5Control {
     return this.call<R>("getAggregation", name);
   }
 
-  /** Path of the control's binding context (`getBindingContext(model).getPath()`). */
+  /**
+   * Path of the control's binding context (`getBindingContext(modelName).getPath()`), after UI5 is
+   * idle. `undefined` if the control has no binding context.
+   */
   getBindingContextPath(modelName?: string): Promise<string | undefined> {
     const args = modelName === undefined ? [] : [modelName];
     // Captured synchronously, so errors point at the caller's line.
     const site = new Error();
     return step(
-      `${this.className}#${this.id}.getBindingContextPath(${formatArgs(args)})`,
+      `${controlLabel(this)}.getBindingContextPath(${formatArgs(args)})`,
       async () => {
         try {
           return await callBridge<string | undefined>(
             this.ctx.frame,
-            "bindingContextPath",
+            "getBindingContextPath",
             [this.id, modelName, this.ctx.timeout],
             this.ctx.timeout
           );
         } catch (e) {
-          throw errorAt(e instanceof Error ? e.message : String(e), site);
+          throw errorAtSite(e, site);
         }
       },
       site
@@ -291,27 +283,22 @@ export class UI5Control {
   /**
    * Presses the control the way OPA does (`sap/ui/test/actions/Press` via RecordReplay), which
    * picks the right inner DOM element (for example, the search icon of a SearchField).
-   * With `{ native: true }` a real Playwright click on the control's DOM element is done instead.
+   * With `{ native: true }`, it does a real Playwright click on the control's DOM element instead.
    *
    * Starts right away. Returns a chain on the same control that continues after the press, for example
    * `await button.press().getText()`; awaiting it rejects if the press failed.
    */
   press(options: { native?: boolean } = {}): ControlChain {
-    const done = step(`ui5: press ${this.className}#${this.id}`, async () => {
+    const done = step(`ui5: press ${controlLabel(this)}`, async () => {
       if (options.native) {
         await callBridge(this.ctx.frame, "waitForUI5", [this.ctx.timeout], this.ctx.timeout);
         await this.locator().click();
       } else {
-        await callBridge(
-          this.ctx.frame,
-          "interact",
-          [this.id, "PRESS", undefined, false, this.ctx.timeout],
-          this.ctx.timeout
-        );
+        await interact(this, { type: "PRESS" });
       }
-      return refreshed(this);
+      return refreshOrKeep(this);
     });
-    return chainAfter(`${this.className}#${this.id}.press()`, done);
+    return createChainAfterAction(`${controlLabel(this)}.press()`, done);
   }
 
   /**
@@ -323,46 +310,45 @@ export class UI5Control {
    * `await input.enterText("Poe").getValue()`.
    */
   enterText(text: string, options: EnterTextOptions = {}): ControlChain {
-    const done = step(enterTextTitle(text, `${this.className}#${this.id}`, options), async () => {
-      await callBridge(
-        this.ctx.frame,
-        "interact",
-        [this.id, "ENTER_TEXT", text, options.clearTextFirst ?? true, this.ctx.timeout],
-        this.ctx.timeout
-      );
-      return refreshed(this);
+    const done = step(enterTextTitle(text, controlLabel(this), options), async () => {
+      await interact(this, { type: "ENTER_TEXT", text, clearTextFirst: options.clearTextFirst ?? true });
+      return refreshOrKeep(this);
     });
-    return chainAfter(`${this.className}#${this.id}.enterText(${formatArgs([shownText(text, options)])})`, done);
+    return createChainAfterAction(`${controlLabel(this)}.enterText(${formatArgs([shownText(text, options)])})`, done);
   }
 
   /**
    * Runs a function in the browser with the UI5 control as first argument. The function is
-   * serialized, so it cannot use variables from the test scope - pass them as arguments.
+   * serialized, so it can't use variables from the test scope - pass them as arguments.
    * Return values are transferred like method results (controls become remote controls).
    */
   exec<R, A extends unknown[]>(fn: (control: any, ...args: A) => R, ...args: A): Promise<Remote<Awaited<R>>> {
-    return step(`${this.className}#${this.id}.exec(${formatArgs([fn, ...args])})`, async () => {
+    return step(`${controlLabel(this)}.exec(${formatArgs([fn, ...args])})`, async () => {
       await callBridge(this.ctx.frame, "waitForUI5", [this.ctx.timeout], this.ctx.timeout);
-      const result = await this.ctx.frame.evaluate(execExpression(fn, [{ __pwui5ref: { id: this.id } }, ...args]));
-      return fromBrowser(result as Serialized, this.ctx) as Remote<Awaited<R>>;
+      const result = await this.ctx.frame.evaluate(execExpression(fn, [this, ...args]));
+      // execExpression returns what the bridge's serialize() made of the function's result.
+      return decodeFromBrowser(result as Serialized, this.ctx) as Remote<Awaited<R>>;
     });
   }
 
-  /** Re-reads id/className/DOM ref (for example, after re-rendering) and returns a fresh instance. */
+  /**
+   * Re-reads the control's id, class name, and DOM reference (for example, after re-rendering) and
+   * returns a fresh instance. Doesn't reload the page.
+   */
   reload(): Promise<RemoteControl> {
-    return step(`${this.className}#${this.id}.reload()`, async () => {
-      const d = await callBridge<ControlDescriptor>(
+    return step(`${controlLabel(this)}.reload()`, async () => {
+      const descriptor = await callBridge<ControlDescriptor>(
         this.ctx.frame,
-        "describeTarget",
+        "getControlDescriptor",
         [{ id: this.id }],
         this.ctx.timeout
       );
-      return createRemoteControl(this.ctx, d);
+      return createRemoteControl(this.ctx, descriptor);
     });
   }
 
   toString(): string {
-    return `UI5Control(${this.className}#${this.id})`;
+    return `UI5Control(${controlLabel(this)})`;
   }
 
   /** Readable output in Playwright error messages / console.log. */
@@ -371,9 +357,25 @@ export class UI5Control {
   }
 }
 
+/**
+ * Presses or enters text in the browser. A function, not a method: every member of UI5Control
+ * would hide the UI5 control's own method of that name.
+ */
+async function interact(control: UI5Control, options: InteractOptions): Promise<void> {
+  const { frame, timeout } = contextOf(control);
+  await callBridge(frame, "interact", [control.id, options, timeout], timeout);
+}
+
+/**
+ * A UI5 object other than a control (binding context, model, ...) living in the browser. Usually
+ * used as a {@link RemoteObject}, which also offers the object's own methods.
+ */
 export class UI5Object {
+  /** Browser-side reference of the object. */
   readonly handle: string;
+  /** UI5 class name (or JavaScript constructor name) of the object. */
   readonly className: string;
+  /** Names of the public methods of the object. */
   readonly methods: readonly string[];
 
   constructor(
@@ -385,17 +387,17 @@ export class UI5Object {
     this.handle = handle;
     this.className = className;
     this.methods = methods;
-    Object.defineProperty(this, REF, { value: { h: handle }, enumerable: false });
+    Object.defineProperty(this, REF, { value: { handle }, enumerable: false });
   }
 
   /** Calls any method of the object in the browser. Returns a chain (see {@link UI5Chain}). */
   call<R = unknown>(method: string, ...args: unknown[]): Promise<R> {
-    return chainFrom(this.ctx, { h: this.handle }, this.className, method, args);
+    return createChainFromRef(this.ctx, { handle: this.handle }, this.className, method, args);
   }
 
   /** Frees the browser-side reference. */
   async release(): Promise<void> {
-    await callBridge(this.ctx.frame, "release", [[this.handle]], this.ctx.timeout).catch(() => undefined);
+    await callBridge(this.ctx.frame, "releaseHandles", [[this.handle]], this.ctx.timeout).catch(() => undefined);
   }
 
   toString(): string {
@@ -413,26 +415,28 @@ export class UI5Object {
  * the page's Content-Security-Policy (no `eval` inside the page).
  */
 export function execExpression(fn: (...args: any[]) => unknown, args: unknown[]): string {
-  const payload = JSON.stringify(toBrowser(args));
+  const payload = JSON.stringify(encodeArgs(args));
   return `(async () => {
     const __b = window.__pwui5;
     const __f = (${fn.toString()});
-    const __v = await __f(...__b.deser(${payload}));
-    return __b.ser(__v);
+    const __v = await __f(...__b.deserialize(${payload}));
+    return __b.serialize(__v);
   })()`;
 }
 
-export function createRemoteControl<T = unknown>(ctx: RemoteContext, d: ControlDescriptor): RemoteControl<T> {
-  return withDynamicMethods(new UI5Control(ctx, d)) as RemoteControl<T>;
+/** Creates the remote control for a descriptor. */
+export function createRemoteControl<T = unknown>(ctx: RemoteContext, descriptor: ControlDescriptor): RemoteControl<T> {
+  // The proxy adds the control's own methods, which RemoteControl<T> describes.
+  return withDynamicMethods(new UI5Control(ctx, descriptor)) as RemoteControl<T>;
 }
 
+/** Creates the remote object for a handle. */
 export function createRemoteObject<T = unknown>(
   ctx: RemoteContext,
   handle: string,
   className: string,
   methods: string[]
 ): RemoteObject<T> {
+  // The proxy adds the object's own methods, which RemoteObject<T> describes.
   return withDynamicMethods(new UI5Object(ctx, handle, className, methods)) as RemoteObject<T>;
 }
-
-export { formatArgs };

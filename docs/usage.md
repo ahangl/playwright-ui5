@@ -105,7 +105,7 @@ await ui5.control(GO_BUTTON).press().getText();
 
 ```ts
 await expect(ui5.control(GO_BUTTON)).toBeUI5Enabled();
-await expect(ui5.control(TABLE).getItems(0)).toHaveUI5BindingPath("/Books(201)");
+await expect(ui5.control(TABLE).getItems(0)).toHaveUI5BindingContextPath("/Books(201)");
 await expect(ui5.controls({ controlType: "sap.m.ColumnListItem" })).toHaveUI5Count(2);
 ```
 

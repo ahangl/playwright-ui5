@@ -37,8 +37,13 @@ test.describe("retrying UI5 assertions", () => {
   });
 
   test("works on chains", async ({ ui5 }) => {
-    await expect(ui5.control(TABLE).getItems(0)).toHaveUI5BindingPath("/Books(201)");
+    await expect(ui5.control(TABLE).getItems(0)).toHaveUI5BindingContextPath("/Books(201)");
+    await expect(ui5.control(TABLE).getItems(0)).toHaveUI5BindingContextPath(/^\/Books\(\d+\)$/);
     await expect(ui5.control(TABLE).getItems(0)).toBeUI5Visible();
+  });
+
+  test("the deprecated toHaveUI5BindingPath() still works", async ({ ui5 }) => {
+    await expect(ui5.control(TABLE).getItems(0)).toHaveUI5BindingPath("/Books(201)");
   });
 
   test("visibility", async ({ ui5 }) => {

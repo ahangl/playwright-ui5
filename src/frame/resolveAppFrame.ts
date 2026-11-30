@@ -2,13 +2,16 @@
 import type { Frame, Page } from "@playwright/test";
 import type { ResolvedUI5Options } from "../config";
 import { callBridge, ensureBridge } from "../bridge/inject";
-import { cleanStack } from "../util/step";
-import { probe, sleep } from "./probe";
+import { cleanStack } from "../util/stack";
+import { deadlineFor, sleep } from "../util/time";
+import { probe } from "./probe";
+
+const POLL_INTERVAL_MS = 250;
 
 async function isVisibleFrame(frame: Frame): Promise<boolean> {
   try {
-    const el = await frame.frameElement();
-    return await el.isVisible();
+    const element = await frame.frameElement();
+    return await element.isVisible();
   } catch {
     return false;
   }
@@ -19,7 +22,7 @@ async function isVisibleFrame(frame: Frame): Promise<boolean> {
  * (the caller waits for UI5 in it). Falling back to the shell frame at that moment would run
  * everything in the wrong window.
  */
-async function launchpadAppFrame(page: Page, selector: string): Promise<Frame | undefined> {
+async function findLaunchpadAppFrame(page: Page, selector: string): Promise<Frame | undefined> {
   const iframes = page.locator(selector);
   const count = await iframes.count();
   for (let i = 0; i < count; i++) {
@@ -35,7 +38,7 @@ async function launchpadAppFrame(page: Page, selector: string): Promise<Frame | 
 }
 
 /** Generic fallback for custom hosts: a visible child frame that already runs UI5. */
-async function anyChildUI5Frame(page: Page): Promise<Frame | undefined> {
+async function findChildUI5Frame(page: Page): Promise<Frame | undefined> {
   const main = page.mainFrame();
   for (const frame of page.frames()) {
     if (frame === main || frame.isDetached()) continue;
@@ -45,23 +48,24 @@ async function anyChildUI5Frame(page: Page): Promise<Frame | undefined> {
 }
 
 interface ShellState {
-  /** Whether the launchpad could tell us anything (AppLifeCycle service available). */
+  /** Whether the launchpad's AppLifeCycle service answered. */
   known: boolean;
   hash: string;
   /** The current app runs in the launchpad window itself. */
   embedded?: boolean;
   /** The launchpad home page is shown (or no app yet). */
   home?: boolean;
+  /** `applicationType` of the current app, for example, `"UI5"` or `"URL"`. */
   type?: string;
 }
 
 /** Asks the launchpad (sap.ushell AppLifeCycle) in the main frame where the current app runs. */
-async function shellState(main: Frame): Promise<ShellState> {
+async function readShellState(main: Frame): Promise<ShellState> {
   try {
     return await main.evaluate(async () => {
-      const w = window as any;
+      const win = window as any;
       const hash = location.hash;
-      const container = w.sap && w.sap.ushell && w.sap.ushell.Container;
+      const container = win.sap && win.sap.ushell && win.sap.ushell.Container;
       if (!container || typeof container.getServiceAsync !== "function") return { known: false, hash };
       try {
         const service: any = await Promise.race([
@@ -101,25 +105,24 @@ export async function resolveAppFrame(page: Page, options: ResolvedUI5Options): 
     return frame;
   }
 
-  // 0 means no limit, like in Playwright.
-  const deadline = timeout === 0 ? Infinity : Date.now() + timeout;
+  const deadline = deadlineFor(timeout);
   let shellSettled = false;
-  let lastMain: { ui5: boolean; ushell: boolean };
-  let lastShell: ShellState | undefined;
+  let lastMainProbe: { ui5: boolean; ushell: boolean };
+  let lastShellState: ShellState | undefined;
   for (;;) {
-    const lp = await launchpadAppFrame(page, options.launchpadIframeSelector);
-    if (lp) return lp;
-    const child = await anyChildUI5Frame(page);
-    if (child) return child;
+    const launchpadFrame = await findLaunchpadAppFrame(page, options.launchpadIframeSelector);
+    if (launchpadFrame) return launchpadFrame;
+    const childFrame = await findChildUI5Frame(page);
+    if (childFrame) return childFrame;
 
     const main = page.mainFrame();
-    lastMain = await probe(main);
-    if (lastMain.ui5 && !lastMain.ushell) return main; // standalone app
-    if (lastMain.ui5 && lastMain.ushell) {
-      lastShell = await shellState(main);
-      if (lastShell.known) {
-        if (lastShell.embedded) return main; // app runs in the launchpad window
-        if (lastShell.home && isHomeHash(lastShell.hash)) return main; // launchpad home page
+    lastMainProbe = await probe(main);
+    if (lastMainProbe.ui5 && !lastMainProbe.ushell) return main; // standalone app
+    if (lastMainProbe.ui5 && lastMainProbe.ushell) {
+      lastShellState = await readShellState(main);
+      if (lastShellState.known) {
+        if (lastShellState.embedded) return main; // app runs in the launchpad window
+        if (lastShellState.home && isHomeHash(lastShellState.hash)) return main; // launchpad home page
         // app opens in an iframe or is still starting: keep looking
       } else {
         // Launchpad without AppLifeCycle info: let the shell settle once, then decide.
@@ -135,34 +138,34 @@ export async function resolveAppFrame(page: Page, options: ResolvedUI5Options): 
         .locator(options.launchpadIframeSelector)
         .count()
         .catch(() => 0);
-      const shellInfo = lastShell?.known
-        ? `launchpad reports app type=${lastShell.type ?? "none"}, embedded=${lastShell.embedded}, home=${lastShell.home}`
+      const shellInfo = lastShellState?.known
+        ? `launchpad reports app type=${lastShellState.type ?? "none"}, embedded=${lastShellState.embedded}, home=${lastShellState.home}`
         : "launchpad state unknown";
       throw cleanStack(
         new Error(
           `playwright-ui5: no frame running the UI5 app found on '${page.url()}' within ${timeout}ms ` +
-            `(launchpad app iframes: ${iframes}; main frame: ui5=${lastMain.ui5}, ushell=${lastMain.ushell}; ${shellInfo}). ` +
+            `(launchpad app iframes: ${iframes}; main frame: ui5=${lastMainProbe.ui5}, ushell=${lastMainProbe.ushell}; ${shellInfo}). ` +
             `If the app runs in an iframe, set ui5Options.appFrame to a CSS selector of that iframe.`
         )
       );
     }
-    await sleep(250);
+    await sleep(POLL_INTERVAL_MS);
   }
 }
 
-/** Is a previously resolved app frame still usable? */
-export async function isFrameStillValid(page: Page, frame: Frame, options: ResolvedUI5Options): Promise<boolean> {
+/** Whether a previously resolved app frame is still usable. */
+export async function isAppFrameStillValid(page: Page, frame: Frame, options: ResolvedUI5Options): Promise<boolean> {
   if (frame.isDetached()) return false;
   const main = page.mainFrame();
   if (frame !== main && !(await isVisibleFrame(frame))) return false;
-  const info = await probe(frame);
-  if (!info.ui5) return false;
-  if (frame === main && options.appFrame === "auto" && info.ushell) {
+  const found = await probe(frame);
+  if (!found.ui5) return false;
+  if (frame === main && options.appFrame === "auto" && found.ushell) {
     // The launchpad frame was chosen (home page / embedded app). Still right only if no app iframe
     // has opened meanwhile and the launchpad still shows its home page or an embedded app - for example
     // after navigating to an intent, the app iframe may not even exist yet.
-    if (await launchpadAppFrame(page, options.launchpadIframeSelector)) return false;
-    const shell = await shellState(main);
+    if (await findLaunchpadAppFrame(page, options.launchpadIframeSelector)) return false;
+    const shell = await readShellState(main);
     if (shell.known && !shell.embedded && !(shell.home && isHomeHash(shell.hash))) return false;
   }
   return true;

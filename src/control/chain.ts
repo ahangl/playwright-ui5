@@ -1,12 +1,17 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- UI5 objects in the browser are untyped. */
-import { callBridge, type ControlDescriptor, type Serialized } from "../bridge/inject";
-import { enterTextTitle, errorAt, formatArgs, shownText, step, withoutSteps } from "../util/step";
-import type { UI5Selector } from "./selector";
-import { contextOf, createRemoteControl, fromBrowser, toBrowser, UI5Control, type RemoteContext } from "./remote";
+import { callBridge } from "../bridge/inject";
+import type { ChainResult, ChainStep, ControlDescriptor, Hop, Ref } from "../browser/protocol";
+import { enterTextTitle, formatArgs, shownText } from "../util/format";
+import { errorAt, errorAtSite } from "../util/stack";
+import { step, withoutSteps } from "../util/step";
+import { encodeArgs, encodeForBrowser } from "./encode";
+import { contextOf, createRemoteControl, decodeFromBrowser, UI5Control, type RemoteContext } from "./remote";
+import { describeSelector, type UI5Selector } from "./selector";
 
-/** Internals of a chain or query, used by the `expect` matchers (re-running it on every attempt). */
+/** Key of the {@link ChainInternals} of a chain or query. */
 export const CHAIN = Symbol.for("playwright-ui5.chain");
 
+/** What the `expect` matchers need of a chain or query. */
 export interface ChainInternals {
   /** Human-readable description, for example, `ui5.control({...}).getItems(0)`. */
   readonly description: string;
@@ -16,13 +21,13 @@ export interface ChainInternals {
   run(options?: { timeout?: number }): Promise<unknown>;
 }
 
-export function chainInternals(value: unknown): ChainInternals | undefined {
-  return value && (typeof value === "object" || typeof value === "function")
-    ? ((value as Record<symbol, ChainInternals | undefined>)[CHAIN] ?? undefined)
-    : undefined;
+/** The internals of a chain or query, or `undefined` for any other value. */
+export function internalsOf(value: unknown): ChainInternals | undefined {
+  if (value === null || (typeof value !== "object" && typeof value !== "function")) return undefined;
+  // Read, not checked with `in`: chains are proxies that only answer CHAIN in their get trap.
+  return (value as Record<symbol, ChainInternals | undefined>)[CHAIN];
 }
 
-type Ref = { id: string } | { h: string };
 type Start = { selector: UI5Selector } | { ref: Ref };
 
 /** Where a chain starts: a control selector (`ui5.control`) or an existing remote control/object. */
@@ -32,57 +37,27 @@ export interface ChainSource {
    * something (for example, a `press()` that the chain continues after).
    */
   resolve(timeout?: number): Promise<{ ctx: RemoteContext; start: Start }>;
-  /** for example `ui5.control({"controlType":"sap.m.Button"})` or `sap.m.Button#__button0` */
+  /** The start in step titles and error messages, for example, `ui5.control({"id":"go"})` or `sap.m.Button#go`. */
   label: string;
   /**
-   * The value of the chain while it has no steps, without a step of its own - for example the control an
-   * action (`press()`) was done on. Only used for `await chain`; re-runs (`expect` matchers) always
-   * go to the browser.
+   * The value of the chain while it has no steps, without a step of its own, for example, the control
+   * that `press()` acted on. Only `await chain` uses it; re-runs (`expect` matchers) always go to the
+   * browser.
    */
   value?: () => Promise<unknown>;
 }
 
-interface Step {
-  m: string;
-  a: unknown[];
-}
-
-interface Hop {
-  type: string;
-  id?: string;
-  length?: number;
-}
-
-interface ChainResult {
-  ok: boolean;
-  value?: Serialized;
-  failedAt?: number;
-  notFound?: boolean;
-  error?: string;
-  hops: Hop[];
-}
-
 /** Helpers of {@link UI5Control} that are available on a control chain (they resolve it first). */
-const HELPERS = new Set(["exec", "locator", "getBindingContextPath", "reload"]);
+const CONTROL_HELPERS = new Set(["exec", "locator", "getBindingContextPath", "reload"]);
 /** Actions: they run right away, and the chain continues on the same control afterwards. */
-const ACTIONS = new Set(["press", "enterText"]);
+const CONTROL_ACTIONS = new Set(["press", "enterText"]);
 
-export function describeSelector(selector: UI5Selector): string {
-  try {
-    return JSON.stringify(toBrowser(selector), (_k, v) => {
-      if (!v || typeof v !== "object") return v;
-      if ("__pwui5re" in v) return `/${v.__pwui5re.source}/${v.__pwui5re.flags}`;
-      if ("__pwui5date" in v) return v.__pwui5date ?? "Invalid Date";
-      if ("__pwui5num" in v) return v.__pwui5num;
-      return v;
-    });
-  } catch {
-    return String(selector);
-  }
+function describeCall(call: ChainStep): string {
+  return `${call.method}(${formatArgs(call.args)})`;
 }
 
-function describeSteps(steps: Step[]): string {
-  return steps.map((s) => `.${s.m}(${formatArgs(s.a)})`).join("");
+function describeSteps(steps: ChainStep[]): string {
+  return steps.map((call) => "." + describeCall(call)).join("");
 }
 
 function describeHop(hop: Hop | undefined): string {
@@ -93,23 +68,39 @@ function describeHop(hop: Hop | undefined): string {
 }
 
 /** Runs a chain as a step (titled like the chain, located at the caller's line). */
-async function execute(source: ChainSource, steps: Step[], site: Error, timeout?: number): Promise<unknown> {
-  return step(source.label + describeSteps(steps), () => runChain(source, steps, site, timeout), site);
+async function runChainAsStep(
+  source: ChainSource,
+  steps: ChainStep[],
+  description: string,
+  site: Error,
+  timeout?: number
+): Promise<unknown> {
+  return step(description, () => runChain(source, steps, description, site, timeout), site);
 }
 
-async function runChain(source: ChainSource, steps: Step[], site: Error, timeout?: number): Promise<unknown> {
-  const description = source.label + describeSteps(steps);
+async function runChain(
+  source: ChainSource,
+  steps: ChainStep[],
+  description: string,
+  site: Error,
+  timeout?: number
+): Promise<unknown> {
   let ctx: RemoteContext;
   let start: Start;
   let result: ChainResult;
   try {
     ({ ctx, start } = await source.resolve(timeout));
-    const wireSteps = steps.map((s) => ({ m: s.m, a: toBrowser(s.a) }));
-    result = await callBridge<ChainResult>(ctx.frame, "chain", [toBrowser(start), wireSteps, ctx.timeout], ctx.timeout);
+    const wireSteps = steps.map((call) => ({ method: call.method, args: encodeArgs(call.args) }));
+    result = await callBridge<ChainResult>(
+      ctx.frame,
+      "runChain",
+      [encodeForBrowser(start), wireSteps, ctx.timeout],
+      ctx.timeout
+    );
   } catch (e) {
-    throw errorAt(e instanceof Error ? e.message : String(e), site);
+    throw errorAtSite(e, site);
   }
-  if (result.ok) return fromBrowser(result.value as Serialized, ctx);
+  if (result.ok) return decodeFromBrowser(result.value, ctx);
 
   if (result.notFound && "selector" in start) {
     throw errorAt(
@@ -118,26 +109,24 @@ async function runChain(source: ChainSource, steps: Step[], site: Error, timeout
       site
     );
   }
-  const failedAt = result.failedAt ?? -1;
-  if (failedAt < 0 || steps.length === 0) {
-    throw errorAt(result.error ?? "playwright-ui5: unknown error", site);
-  }
-  const lines = [`playwright-ui5: ${description} failed at .${steps[failedAt].m}(${formatArgs(steps[failedAt].a)}):`];
-  lines.push(`  ${result.error ?? "unknown error"}`);
+  const { failedAt } = result;
+  if (failedAt < 0 || steps.length === 0) throw errorAt(result.error, site);
+  const lines = [`playwright-ui5: ${description} failed at .${describeCall(steps[failedAt])}:`];
+  lines.push(`  ${result.error}`);
   lines.push(`  ✔ ${source.label} → ${describeHop(result.hops[0])}`);
   for (let i = 0; i < failedAt; i++) {
-    lines.push(`  ✔ ${steps[i].m}(${formatArgs(steps[i].a)}) → ${describeHop(result.hops[i + 1])}`);
+    lines.push(`  ✔ ${describeCall(steps[i])} → ${describeHop(result.hops[i + 1])}`);
   }
-  lines.push(`  ✘ ${steps[failedAt].m}(${formatArgs(steps[failedAt].a)})`);
+  lines.push(`  ✘ ${describeCall(steps[failedAt])}`);
   throw errorAt(lines.join("\n"), site);
 }
 
-/** `source.value()`, with errors pointing at the caller's line like those of `runChain`. */
-async function valueOf(source: ChainSource, site: Error): Promise<unknown> {
+/** A chain source's `value()`, with errors pointing at the caller's line like those of `runChain`. */
+async function sourceValue(value: () => Promise<unknown>, site: Error): Promise<unknown> {
   try {
-    return await source.value!();
+    return await value();
   } catch (e) {
-    throw errorAt(e instanceof Error ? e.message : String(e), site);
+    throw errorAtSite(e, site);
   }
 }
 
@@ -145,12 +134,12 @@ async function valueOf(source: ChainSource, site: Error): Promise<unknown> {
  * The control after an action, freshly described (the action may have re-rendered it). If the
  * action destroyed it (for example, the OK button of a dialog), the old description is kept.
  */
-export function refreshed(control: UI5Control): Promise<UI5Control> {
+export function refreshOrKeep(control: UI5Control): Promise<UI5Control> {
   return withoutSteps(() => control.reload()).catch(() => control);
 }
 
-function withTimeout(ctx: RemoteContext, timeout?: number): RemoteContext {
-  // Like UI5.ctx: only a missing timeout falls back, so the same value means the same everywhere.
+function withTimeoutOverride(ctx: RemoteContext, timeout?: number): RemoteContext {
+  // Like UI5.context(): only `undefined` falls back, so `0` (no limit) is kept.
   return timeout === undefined ? ctx : { ...ctx, timeout };
 }
 
@@ -158,25 +147,26 @@ function withTimeout(ctx: RemoteContext, timeout?: number): RemoteContext {
  * A recorded chain of method calls. It runs (in one browser round trip) when it is awaited, and
  * the result is cached: awaiting the same chain object twice runs it once.
  */
-export function createChain(source: ChainSource, steps: Step[], site: Error): any {
+export function createChain(source: ChainSource, steps: ChainStep[], site: Error): any {
+  const description = source.label + describeSteps(steps);
   let cached: Promise<unknown> | undefined;
-  const settle = () =>
-    (cached ??= !steps.length && source.value ? valueOf(source, site) : execute(source, steps, site));
+  const resultOnce = () =>
+    (cached ??=
+      !steps.length && source.value
+        ? sourceValue(source.value, site)
+        : runChainAsStep(source, steps, description, site));
 
   const internals: ChainInternals = {
-    description: source.label + describeSteps(steps),
+    description,
     kind: "chain",
-    run: (options = {}) => execute(source, steps, site, options.timeout)
+    run: (options = {}) => runChainAsStep(source, steps, description, site, options.timeout)
   };
 
   /** Resolves the chain and checks that it ends at a control (for helpers and actions). */
-  const control = async (helper: string): Promise<UI5Control> => {
-    const value = await settle();
+  const resolveControl = async (helper: string): Promise<UI5Control> => {
+    const value = await resultOnce();
     if (!(value instanceof UI5Control)) {
-      throw errorAt(
-        `playwright-ui5: ${helper}() needs a control, but ${internals.description} returned ${String(value)}`,
-        site
-      );
+      throw errorAt(`playwright-ui5: ${helper}() needs a control, but ${description} returned ${String(value)}`, site);
     }
     return value;
   };
@@ -184,34 +174,32 @@ export function createChain(source: ChainSource, steps: Step[], site: Error): an
   return new Proxy(
     {},
     {
-      get(_t, prop) {
+      get(_target, prop) {
         if (prop === CHAIN) return internals;
         if (prop === "then" || prop === "catch" || prop === "finally") {
-          const p = settle();
-          return (p as any)[prop].bind(p);
+          const promise = resultOnce();
+          return (promise as any)[prop].bind(promise);
         }
         if (prop === "toString" || prop === Symbol.for("nodejs.util.inspect.custom")) {
-          return () => `UI5Chain(${internals.description})`;
+          return () => `UI5Chain(${description})`;
         }
         if (typeof prop !== "string") return undefined;
-        if (HELPERS.has(prop)) {
+        if (CONTROL_HELPERS.has(prop)) {
           return (...args: unknown[]) => {
             const helperSite = new Error();
-            // One step for resolving the chain and the helper (for example, `....getBindingContextPath()`).
+            // One step for resolving the chain and running the helper.
             return step(
-              `${internals.description}.${prop}(${formatArgs(args)})`,
-              () => withoutSteps(async () => ((await control(prop)) as any)[prop](...args)),
+              `${description}.${prop}(${formatArgs(args)})`,
+              () => withoutSteps(async () => ((await resolveControl(prop)) as any)[prop](...args)),
               helperSite
             );
           };
         }
-        if (ACTIONS.has(prop)) {
+        if (CONTROL_ACTIONS.has(prop)) {
           return (...args: unknown[]) => {
             const actionSite = new Error();
             const title =
-              prop === "press"
-                ? `ui5: press ${internals.description}`
-                : enterTextTitle(args[0], internals.description, args[1]);
+              prop === "press" ? `ui5: press ${description}` : enterTextTitle(args[0], description, args[1]);
             const shownArgs = prop === "enterText" ? [shownText(args[0], args[1]), ...args.slice(1)] : args;
             // Start right away (like UI5Control.press), as one step for the lookup and the action.
             // The returned chain continues on the same control afterwards.
@@ -219,57 +207,46 @@ export function createChain(source: ChainSource, steps: Step[], site: Error): an
               title,
               () =>
                 withoutSteps(async () => {
-                  const c = await control(prop);
-                  // resolves to the freshly described control (see chainAfter)
-                  return (await (c as any)[prop](...args)) as UI5Control;
+                  const control = await resolveControl(prop);
+                  // The action's chain resolves to the freshly described control (see refreshOrKeep).
+                  return (await (control as any)[prop](...args)) as UI5Control;
                 }),
               actionSite
             );
-            return createChain(
-              {
-                label: `${internals.description}.${prop}(${formatArgs(shownArgs)})`,
-                value: () => acted,
-                resolve: async (timeout) => {
-                  const c = await acted;
-                  return { ctx: withTimeout(contextOf(c), timeout), start: { ref: { id: c.id } } };
-                }
-              },
-              [],
-              actionSite
-            );
+            return createChainAfterAction(`${description}.${prop}(${formatArgs(shownArgs)})`, acted, actionSite);
           };
         }
-        return (...args: unknown[]) => createChain(source, [...steps, { m: prop, a: args }], new Error());
+        return (...args: unknown[]) => createChain(source, [...steps, { method: prop, args }], new Error());
       }
     }
   );
 }
 
 /** Starts a chain from an existing remote control or object (calling one of its methods). */
-export function chainFrom(ctx: RemoteContext, ref: Ref, label: string, method: string, args: unknown[]): any {
+export function createChainFromRef(ctx: RemoteContext, ref: Ref, label: string, method: string, args: unknown[]): any {
   return createChain(
-    { label, resolve: async (timeout) => ({ ctx: withTimeout(ctx, timeout), start: { ref } }) },
-    [{ m: method, a: args }],
+    { label, resolve: async (timeout) => ({ ctx: withTimeoutOverride(ctx, timeout), start: { ref } }) },
+    [{ method, args }],
     new Error()
   );
 }
 
 /**
- * A chain on a control that continues after `before` (an action that already started and
+ * A chain on a control that continues after `action` (an action that already started and
  * resolves to the control afterwards), for example, the result of `control.press()`.
  */
-export function chainAfter(label: string, before: Promise<UI5Control>): any {
+export function createChainAfterAction(label: string, action: Promise<UI5Control>, site: Error = new Error()): any {
   return createChain(
     {
       label,
-      value: () => before,
+      value: () => action,
       resolve: async (timeout) => {
-        const c = await before;
-        return { ctx: withTimeout(contextOf(c), timeout), start: { ref: { id: c.id } } };
+        const control = await action;
+        return { ctx: withTimeoutOverride(contextOf(control), timeout), start: { ref: { id: control.id } } };
       }
     },
     [],
-    new Error()
+    site
   );
 }
 
@@ -278,7 +255,7 @@ export function chainAfter(label: string, before: Promise<UI5Control>): any {
  * matchers, for example, `await expect(ui5.controls(ROW)).toHaveUI5Count(2)`.
  */
 export function createControlsQuery(
-  ctx: (timeout?: number) => Promise<RemoteContext>,
+  resolveContext: (timeout?: number) => Promise<RemoteContext>,
   selector: UI5Selector,
   site: Error,
   labelPrefix = "ui5"
@@ -289,31 +266,29 @@ export function createControlsQuery(
       description,
       async () => {
         try {
-          const c = await ctx(options.timeout);
-          const ds = await callBridge<ControlDescriptor[]>(
-            c.frame,
+          const context = await resolveContext(options.timeout);
+          const descriptors = await callBridge<ControlDescriptor[]>(
+            context.frame,
             "findControls",
-            [toBrowser(selector), c.timeout],
-            c.timeout
+            [encodeForBrowser(selector), context.timeout],
+            context.timeout
           );
-          return ds.map((d) => createRemoteControl(c, d));
+          return descriptors.map((descriptor) => createRemoteControl(context, descriptor));
         } catch (e) {
+          // Values that aren't errors are rethrown as they are.
           throw e instanceof Error ? errorAt(e.message, site) : e;
         }
       },
       site
     );
   let cached: Promise<unknown> | undefined;
-  const internals: ChainInternals = {
-    description,
-    kind: "controls",
-    run
-  };
+  const runOnce = () => (cached ??= run());
+  const internals: ChainInternals = { description, kind: "controls", run };
   return {
     [CHAIN]: internals,
-    then: (onFulfilled?: any, onRejected?: any) => (cached ??= run()).then(onFulfilled, onRejected),
-    catch: (onRejected?: any) => (cached ??= run()).catch(onRejected),
-    finally: (onFinally?: any) => (cached ??= run()).finally(onFinally),
-    toString: () => `UI5Query(${internals.description})`
+    then: (onFulfilled?: any, onRejected?: any) => runOnce().then(onFulfilled, onRejected),
+    catch: (onRejected?: any) => runOnce().catch(onRejected),
+    finally: (onFinally?: any) => runOnce().finally(onFinally),
+    toString: () => `UI5Query(${description})`
   };
 }

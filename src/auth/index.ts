@@ -25,14 +25,14 @@ export interface LoginOptions {
    * `baseURL`, use `new URL("site/launchpad", baseURL).href`.
    */
   url: string;
-  /** Default: `ias()` */
+  /** Performs the login for the identity provider. Default: `ias()`. */
   provider?: AuthProvider;
-  /** Default: `credentialsFromEnv()` */
+  /** The user to log in as. Default: `credentialsFromEnv()`. */
   credentials?: Credentials;
-  /** Maximum time in ms for the whole login. `0` means no limit. Default: 60000 ms */
+  /** Maximum time in ms for the whole login. `0` means no limit. Default: `60000`. */
   timeout?: number;
   /**
-   * Where to store cookies & local storage for reuse via Playwright's `storageState`
+   * Where to store cookies and local storage for reuse via Playwright's `storageState`
    * (for example, `".auth/user.json"`). Omit to only log in.
    */
   storageStatePath?: string;

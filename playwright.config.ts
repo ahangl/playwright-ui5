@@ -26,6 +26,11 @@ export default defineConfig<UI5TestOptions>({
     timeout: 120_000
   },
   projects: [
+    // Unit tests of helpers with no browser or I/O dependencies (no browser; the fixture app still starts)
+    {
+      name: "unit",
+      testDir: "test/unit"
+    },
     // Self-tests against the local Fiori elements fixture app (mock OData service)
     {
       name: "local",

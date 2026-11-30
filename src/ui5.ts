@@ -1,12 +1,12 @@
 import type { Frame, Locator, Page } from "@playwright/test";
 import { resolveOptions, type ResolvedUI5Options, type UI5Options } from "./config";
-import { callBridge, ensureBridge, setBridgeConfig, type ControlDescriptor, type Serialized } from "./bridge/inject";
-import { isFrameStillValid, resolveAppFrame } from "./frame/resolveAppFrame";
+import { callBridge, ensureBridge, setBridgeConfig } from "./bridge/inject";
+import type { ControlDescriptor, NavToOptions, Serialized } from "./browser/protocol";
+import { isAppFrameStillValid, resolveAppFrame } from "./frame/resolveAppFrame";
 import {
   createRemoteControl,
+  decodeFromBrowser,
   execExpression,
-  fromBrowser,
-  toBrowser,
   type ControlChain,
   type ControlsQuery,
   type EnterTextOptions,
@@ -14,9 +14,12 @@ import {
   type RemoteContext,
   type RemoteControl
 } from "./control/remote";
-import { createChain, createControlsQuery, describeSelector } from "./control/chain";
-import type { UI5Selector } from "./control/selector";
-import { cleanStack, formatArgs, step, withoutSteps } from "./util/step";
+import { createChain, createControlsQuery } from "./control/chain";
+import { encodeForBrowser } from "./control/encode";
+import { describeSelector, type UI5Selector } from "./control/selector";
+import { formatArgs } from "./util/format";
+import { cleanStack } from "./util/stack";
+import { step, withoutSteps } from "./util/step";
 
 /** Router navigation target for {@link UI5.goTo}, like wdi5's `goTo({ oRoute })`. */
 export interface UI5Route {
@@ -38,14 +41,19 @@ export interface UI5Route {
 /**
  * Entry point for UI5-aware testing of a page (the `ui5` fixture).
  *
- * All operations first wait until UI5 is idle (no pending requests, timeouts or rendering) in the
+ * All operations first wait until UI5 is idle (no pending requests, timeouts, or rendering) in the
  * frame that hosts the app - in SAP Build Work Zone this is the application iframe.
  */
 export class UI5 {
+  /** The options, with the defaults filled in. */
   readonly options: ResolvedUI5Options;
   private cachedFrame: Frame | undefined;
+  private shellUI5: UI5 | undefined;
 
   /**
+   * Creates the control API for a page. Tests usually get it from the `ui5` fixture.
+   *
+   * @param baseURL Base of `goTo("#...")` when no page is loaded yet.
    * @param label Prefix of step titles and error messages (internal: `"ui5.shell"` for {@link shell}).
    */
   constructor(
@@ -62,7 +70,7 @@ export class UI5 {
 
   /** The frame that runs the UI5 application (resolved according to the `appFrame` option). */
   async appFrame(): Promise<Frame> {
-    if (this.cachedFrame && (await isFrameStillValid(this.page, this.cachedFrame, this.options))) {
+    if (this.cachedFrame && (await isAppFrameStillValid(this.page, this.cachedFrame, this.options))) {
       return this.cachedFrame;
     }
     const frame = await resolveAppFrame(this.page, this.options);
@@ -75,8 +83,6 @@ export class UI5 {
   shellFrame(): Frame {
     return this.page.mainFrame();
   }
-
-  private shellUI5: UI5 | undefined;
 
   /**
    * The control API for the top-level frame - in SAP Build Work Zone / a launchpad that is the
@@ -95,19 +101,28 @@ export class UI5 {
     ));
   }
 
-  /** Forget the resolved app frame, for example, after navigating to another app. */
-  resetFrame(): void {
+  /** Forgets the resolved app frame, for example, after navigating to another app. */
+  resetAppFrame(): void {
     this.cachedFrame = undefined;
   }
 
-  private async ctx(timeout?: number): Promise<RemoteContext> {
+  /**
+   * Forgets the resolved app frame.
+   *
+   * @deprecated Use {@link UI5.resetAppFrame} instead. May be removed in the next major version.
+   */
+  resetFrame(): void {
+    this.resetAppFrame();
+  }
+
+  private async context(timeout?: number): Promise<RemoteContext> {
     return { frame: await this.appFrame(), timeout: timeout ?? this.options.waitForUI5Timeout };
   }
 
   /** Waits until UI5 has no pending work (requests, timeouts, promises, rendering). */
   waitForUI5(options: { timeout?: number } = {}): Promise<void> {
     return step(`${this.label}.waitForUI5()`, async () => {
-      const { frame, timeout } = await this.ctx(options.timeout);
+      const { frame, timeout } = await this.context(options.timeout);
       await callBridge(frame, "waitForUI5", [timeout], timeout);
     });
   }
@@ -115,29 +130,25 @@ export class UI5 {
   /** UI5 version of the application frame. */
   version(): Promise<string> {
     return step(`${this.label}.version()`, async () => {
-      const { frame, timeout } = await this.ctx();
-      return callBridge<string>(frame, "version", [], timeout);
+      const { frame, timeout } = await this.context();
+      return callBridge<string>(frame, "ui5Version", [], timeout);
     });
   }
 
   /**
    * Navigates and waits for UI5.
    * - `"#SalesOrder-manage"` / `"#/Books(1)"`: changes the hash of the current page (or of
-   *   `baseURL` if nothing is loaded yet) - for Work Zone/launchpads this is intent navigation.
+   *   `baseURL` if nothing is loaded yet) - in a launchpad or Work Zone this is intent navigation.
    * - `{ route, params }`: navigates with the app's router (`getRouter().navTo`), without reloading.
    * - anything else is passed to `page.goto` (relative URLs use `baseURL`).
    */
   async goTo(target: string | UI5Route, options: { timeout?: number } = {}): Promise<void> {
     if (typeof target !== "string") {
       const { route, params, componentId, replace, componentTargetInfo } = target;
+      const navigation: NavToOptions = { route, params, componentId, replace, componentTargetInfo };
       await step(`${this.label}: go to route ${route}${params ? " " + JSON.stringify(params) : ""}`, async () => {
-        const { frame, timeout } = await this.ctx(options.timeout);
-        await callBridge(
-          frame,
-          "navTo",
-          [route, params, componentId, !!replace, componentTargetInfo, timeout],
-          timeout
-        );
+        const { frame, timeout } = await this.context(options.timeout);
+        await callBridge(frame, "navTo", [navigation, timeout], timeout);
         await withoutSteps(() => this.waitForUI5(options));
       });
       return;
@@ -151,7 +162,7 @@ export class UI5 {
         url = base.split("#")[0] + target;
       }
       await this.page.goto(url);
-      this.resetFrame();
+      this.resetAppFrame();
       await withoutSteps(() => this.waitForUI5(options));
     });
   }
@@ -162,11 +173,12 @@ export class UI5 {
    */
   exec<R, A extends unknown[]>(fn: (...args: A) => R, ...args: A): Promise<Remote<Awaited<R>>> {
     return step(`${this.label}.exec(${formatArgs([fn, ...args])})`, async () => {
-      const ctx = await this.ctx();
-      await callBridge(ctx.frame, "waitForUI5", [ctx.timeout], ctx.timeout);
+      const context = await this.context();
+      await callBridge(context.frame, "waitForUI5", [context.timeout], context.timeout);
       // eslint-disable-next-line @typescript-eslint/no-explicit-any -- execExpression takes any function
-      const result = await ctx.frame.evaluate(execExpression(fn as (...a: any[]) => unknown, args));
-      return fromBrowser(result as Serialized, ctx) as Remote<Awaited<R>>;
+      const result = await context.frame.evaluate(execExpression(fn as (...a: any[]) => unknown, args));
+      // execExpression returns what the bridge's serialize() made of the function's result.
+      return decodeFromBrowser(result as Serialized, context) as Remote<Awaited<R>>;
     });
   }
 
@@ -187,7 +199,7 @@ export class UI5 {
   control<T = unknown>(selector: UI5Selector, options: { timeout?: number } = {}): ControlChain<T> {
     return createChain(
       {
-        resolve: async (timeout) => ({ ctx: await this.ctx(timeout ?? options.timeout), start: { selector } }),
+        resolve: async (timeout) => ({ ctx: await this.context(timeout ?? options.timeout), start: { selector } }),
         label: `${this.label}.control(${describeSelector(selector)})`
       },
       [],
@@ -201,23 +213,28 @@ export class UI5 {
     options: { timeout?: number } = {}
   ): Promise<RemoteControl<T> | null> {
     return step(`${this.label}.controlOrNull(${describeSelector(selector)})`, async () => {
-      const ctx = await this.ctx(options.timeout);
-      const d = await callBridge<ControlDescriptor | null>(
-        ctx.frame,
+      const context = await this.context(options.timeout);
+      const descriptor = await callBridge<ControlDescriptor | null>(
+        context.frame,
         "findControl",
-        [toBrowser(selector), ctx.timeout],
-        ctx.timeout
+        [encodeForBrowser(selector), context.timeout],
+        context.timeout
       );
-      return d ? createRemoteControl<T>(ctx, d) : null;
+      return descriptor ? createRemoteControl<T>(context, descriptor) : null;
     });
   }
 
   /**
-   * All controls currently matching the selector (after UI5 is idle; does not wait for matches).
+   * All controls currently matching the selector (after UI5 is idle; doesn't wait for matches).
    * Use `await expect(ui5.controls(selector)).toHaveUI5Count(n)` to wait for a number of matches.
    */
   controls<T = unknown>(selector: UI5Selector, options: { timeout?: number } = {}): ControlsQuery<T> {
-    return createControlsQuery((timeout) => this.ctx(timeout ?? options.timeout), selector, new Error(), this.label);
+    return createControlsQuery(
+      (timeout) => this.context(timeout ?? options.timeout),
+      selector,
+      new Error(),
+      this.label
+    );
   }
 
   /** Playwright locator of the root DOM element of the control matching the selector. */

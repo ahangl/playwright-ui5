@@ -193,13 +193,15 @@ ui5.shellFrame(): Frame
 
 The top-level `Frame` (the launchpad or Work Zone shell, if there is one).
 
-### ui5.resetFrame()
+### ui5.resetAppFrame()
 
 ```ts
-ui5.resetFrame(): void
+ui5.resetAppFrame(): void
 ```
 
 Forgets the app frame found last, so the next call looks for it again. `goTo()` with a string (path, URL, or hash) does this already. You only need it if your own Playwright code replaces the app frame.
+
+`ui5.resetFrame()` is the deprecated name of this method. It still works, but it may be removed in the next major version.
 
 ## Other
 
@@ -357,7 +359,7 @@ const items = await table.getAggregation<RemoteControl[]>("items");
 control.getBindingContextPath(modelName?: string): Promise<string | undefined>
 ```
 
-The path of the control's binding context (of the default model or of `modelName`) after UI5 is idle, for example, `"/Books(201)"`. `undefined` if the control has none. Throws if the control no longer exists. To wait for a path, use [`toHaveUI5BindingPath()`](./expect#tohaveui5bindingpath).
+The path of the control's binding context (of the default model or of `modelName`) after UI5 is idle, for example, `"/Books(201)"`. `undefined` if the control has none. Throws if the control no longer exists. To wait for a path, use [`toHaveUI5BindingContextPath()`](./expect#tohaveui5bindingcontextpath).
 
 ### call()
 
@@ -457,7 +459,7 @@ Method calls can be chained with a single `await`, like wdi5's fluent API. The w
 ```ts
 const path = await ui5.control<Table>({ controlType: "sap.m.Table" }).getItems(0).getBindingContextPath();
 const title = await ui5.control<Table>(TABLE).getItems(0).getBindingContext()!.getProperty("title");
-await expect(ui5.control<Table>(TABLE).getItems(0)).toHaveUI5BindingPath("/Books(201)");
+await expect(ui5.control<Table>(TABLE).getItems(0)).toHaveUI5BindingContextPath("/Books(201)");
 ```
 
 [Learn more: Fluent API](../usage#fluent-api)

@@ -1,3 +1,5 @@
+import { refOf } from "./encode";
+
 /**
  * UI5 control selector, as understood by `sap/ui/test/RecordReplay` (the same format wdi5 and
  * UI5 OPA declarative matchers use). String values can be replaced by RegExp objects where UI5
@@ -44,4 +46,24 @@ export interface UI5Selector {
    */
   interaction?: "root" | "focus" | "press" | "auto" | { idSuffix: string };
   [key: string]: unknown;
+}
+
+/**
+ * The selector as JSON for step titles and error messages, with regular expressions, dates,
+ * `NaN`, `Infinity`, and remote controls written readably, for example, `{"id":"/^go/i"}`.
+ */
+export function describeSelector(selector: UI5Selector): string {
+  try {
+    // `this[key]` is the value before JSON.stringify applied toJSON() (which turns dates into strings).
+    return JSON.stringify(selector, function (this: Record<string, unknown>, key: string, value: unknown) {
+      const original = this[key];
+      if (original instanceof RegExp) return String(original);
+      if (original instanceof Date) return Number.isNaN(original.getTime()) ? "Invalid Date" : original.toISOString();
+      if (typeof original === "number" && !Number.isFinite(original)) return String(original);
+      if (refOf(original)) return String(original);
+      return value;
+    });
+  } catch {
+    return String(selector);
+  }
 }

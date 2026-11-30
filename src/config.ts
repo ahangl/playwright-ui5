@@ -1,3 +1,4 @@
+/** Options of the `ui5` and `fe` fixtures (`use: { ui5Options }`). Every option has a default. */
 export interface UI5Options {
   /**
    * Maximum time in ms to wait for UI5 to become idle (pending requests, timeouts, rendering)
@@ -26,6 +27,7 @@ export interface UI5Options {
   feWaitAfter?: boolean;
   /**
    * CSS selector used by `appFrame: "auto"` to detect the launchpad application iframe.
+   * Default: {@link DEFAULT_LAUNCHPAD_IFRAME_SELECTOR}.
    */
   launchpadIframeSelector?: string;
   /**
@@ -39,14 +41,17 @@ export interface UI5Options {
   ignoreAutoWaitUrls?: Array<string | RegExp>;
 }
 
+/** {@link UI5Options} with the defaults filled in. */
 export type ResolvedUI5Options = Required<UI5Options>;
 
+/** Default of {@link UI5Options.launchpadIframeSelector}: the application iframes of SAP launchpads. */
 export const DEFAULT_LAUNCHPAD_IFRAME_SELECTOR = [
   'iframe[data-sap-ushell-active="true"]',
   "iframe.sapUShellApplicationContainer",
   'iframe[id^="application-"]'
 ].join(", ");
 
+/** Fills in the defaults of all options that aren't set. */
 export function resolveOptions(options: UI5Options = {}): ResolvedUI5Options {
   return {
     waitForUI5Timeout: options.waitForUI5Timeout ?? 15_000,

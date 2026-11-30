@@ -211,4 +211,15 @@ test.describe("control API (app inside an iframe, like SAP Build Work Zone)", ()
     expect(await (await explicit.control(GO_BUTTON)).getText()).toBe("Go");
     void ui5;
   });
+
+  test("resetAppFrame() and the deprecated resetFrame() forget the app frame", async ({ ui5, page }) => {
+    await page.goto("/test/iframe.html");
+    const frame = await ui5.appFrame();
+    ui5.resetAppFrame();
+    // Bracket access reads the private cache.
+    expect(ui5["cachedFrame"]).toBeUndefined();
+    expect(await ui5.appFrame()).toBe(frame);
+    ui5.resetFrame();
+    expect(ui5["cachedFrame"]).toBeUndefined();
+  });
 });

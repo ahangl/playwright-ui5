@@ -1,17 +1,19 @@
 import type { Page } from "@playwright/test";
+import { deadlineFor } from "../util/time";
 import type { AuthProvider, LoginContext } from "./types";
 
+/** Options of {@link ias}: selectors of the login pages and when the login is complete. */
 export interface IasOptions {
   /**
    * If the XSUAA login page offers several identity providers, the IdP to pick
    * (clicks `a[href*="idp=<idpDomain>"]`), for example, `"mytenant.accounts.ondemand.com"`.
    */
   idpDomain?: string;
-  /** Default: `#j_username` */
+  /** Selector of the username field. Default: `#j_username`. */
   usernameSelector?: string;
-  /** Default: `#j_password` */
+  /** Selector of the password field. Default: `#j_password`. */
   passwordSelector?: string;
-  /** Default: `#logOnFormSubmit` */
+  /** Selector of the button that submits the username or the password. Default: `#logOnFormSubmit`. */
   submitSelector?: string;
   /** Elements that show login errors (read for the error message). */
   errorSelector?: string;
@@ -42,28 +44,28 @@ const PASSWORDLESS_COOKIE = "__HOST-skipPasswordlessAuthnDeviceConfig";
  * identifier-first flow (username, continue, password). MFA is not supported.
  */
 export function ias(options: IasOptions = {}): AuthProvider {
-  const sel = { ...DEFAULTS, ...options };
+  const selectors = { ...DEFAULTS, ...options };
   const skipPasswordless = options.skipPasswordlessSetup ?? true;
 
   return {
     name: "ias",
     async login(page, ctx) {
       const appOrigin = new URL(ctx.url).origin;
-      // 0 means no limit, like in Playwright (whose waits take 0 as no limit too).
-      const deadline = ctx.timeout === 0 ? Infinity : Date.now() + ctx.timeout;
+      const deadline = deadlineFor(ctx.timeout);
+      // For Playwright's waits, where 0 means no limit too.
       const remaining = () => (deadline === Infinity ? 0 : Math.max(deadline - Date.now(), 1_000));
       const loggedIn = async () =>
         options.isLoggedIn ? options.isLoggedIn(page, ctx) : new URL(page.url()).origin === appOrigin;
 
       await page.goto(ctx.url);
 
-      const username = page.locator(sel.usernameSelector);
-      const password = page.locator(sel.passwordSelector);
-      const submit = page.locator(sel.submitSelector);
+      const username = page.locator(selectors.usernameSelector);
+      const password = page.locator(selectors.passwordSelector);
+      const submit = page.locator(selectors.submitSelector);
       const idpLink = options.idpDomain ? page.locator(`a[href*="idp=${options.idpDomain}"]`) : undefined;
 
       // Wait for: login form, IdP selection, or already logged in (valid session).
-      const first = await Promise.race([
+      const landing = await Promise.race([
         username.waitFor({ timeout: remaining() }).then(() => "form" as const),
         idpLink
           ?.first()
@@ -74,12 +76,12 @@ export function ias(options: IasOptions = {}): AuthProvider {
           .then(async () => ((await username.isVisible()) ? ("form" as const) : ("app" as const)))
       ]).catch(() => "timeout" as const);
 
-      if (first === "app" && (await loggedIn())) return;
-      if (first === "timeout") {
+      if (landing === "app" && (await loggedIn())) return;
+      if (landing === "timeout") {
         throw new Error(`playwright-ui5 (ias): neither a login form nor the application appeared for ${ctx.url}`);
       }
-      if (first === "idp") {
-        await idpLink!.first().click();
+      if (landing === "idp" && idpLink) {
+        await idpLink.first().click();
         await username.waitFor({ timeout: remaining() });
       }
 
@@ -93,7 +95,7 @@ export function ias(options: IasOptions = {}): AuthProvider {
 
       await username.fill(ctx.credentials.username);
       if (!(await password.isVisible())) {
-        // identifier-first flow: submit the username, then the password page appears
+        // Identifier-first flow: submit the username, then the password page appears.
         await submit.click();
         await password.waitFor({ timeout: remaining() });
       }
@@ -105,7 +107,7 @@ export function ias(options: IasOptions = {}): AuthProvider {
         const outcome = await Promise.race([
           page.waitForURL((u) => u.origin === appOrigin, { timeout: remaining() }).then(() => "app" as const),
           page
-            .locator(sel.errorSelector)
+            .locator(selectors.errorSelector)
             .filter({ hasText: /\S/ })
             .first()
             .waitFor({ state: "visible", timeout: remaining() })
@@ -120,7 +122,7 @@ export function ias(options: IasOptions = {}): AuthProvider {
         }
       } catch (e) {
         const errors = await page
-          .locator(sel.errorSelector)
+          .locator(selectors.errorSelector)
           .allInnerTexts()
           .catch(() => [] as string[]);
         const detail = errors
@@ -130,7 +132,7 @@ export function ias(options: IasOptions = {}): AuthProvider {
         throw new Error(
           `playwright-ui5 (ias): login as '${ctx.credentials.username}' did not complete` +
             (detail ? `: ${detail}` : ` (still on ${page.url()})`) +
-            `\n${(e as Error).message}`,
+            `\n${e instanceof Error ? e.message : String(e)}`,
           { cause: e }
         );
       }

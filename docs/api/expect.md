@@ -72,17 +72,19 @@ The control is rendered, its `visible` property isn't `false`, and its DOM eleme
 await expect(ui5.control({ controlType: "sap.m.Dialog" })).toBeUI5Visible();
 ```
 
-### toHaveUI5BindingPath()
+### toHaveUI5BindingContextPath()
 
 ```ts
-expect(control).toHaveUI5BindingPath(expected: string | RegExp, options?: { timeout?: number; modelName?: string })
+expect(control).toHaveUI5BindingContextPath(expected: string | RegExp, options?: { timeout?: number; modelName?: string })
 ```
 
-The path of the control's binding context equals `expected` or matches the RegExp. `modelName` picks a named model.
+The path of the control's binding context equals `expected` or matches the RegExp. `modelName` picks a named model. It's the retrying counterpart of [`getBindingContextPath()`](./ui5#getbindingcontextpath).
 
 ```ts
-await expect(ui5.control(TABLE).getItems(0)).toHaveUI5BindingPath("/Books(201)");
+await expect(ui5.control(TABLE).getItems(0)).toHaveUI5BindingContextPath("/Books(201)");
 ```
+
+`toHaveUI5BindingPath()` is the deprecated name of this matcher. It still works, but it may be removed in the next major version.
 
 ### toHaveUI5Count()
 
