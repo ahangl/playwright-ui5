@@ -4,11 +4,7 @@ description: "The concepts of the ui5 fixture: finding controls, RemoteControl, 
 
 # Usage
 
-::: info Works in every UI5 app
-The control API, the assertions, and the navigation work in freestyle apps and in Fiori elements V2 and V4 apps, standalone, in a launchpad, or in SAP Build Work Zone. Only the [Fiori elements test library](./fe-testlib) needs Fiori elements V4.
-:::
-
-This page explains the concepts. Every method with its signature is in the [API reference](./api/).
+This page explains the concepts. They apply to every UI5 app, see [Which parts work in my app?](./#which-parts-work-in-my-app). Every method with its signature is in the [API reference](./api/).
 
 ## Files
 
@@ -49,7 +45,7 @@ const dialog = await ui5.controlOrNull({ controlType: "sap.m.Dialog" }, { timeou
 - `ui5.controls()` returns all controls that match now. It doesn't wait for matches. Use [`toHaveUI5Count(n)`](./api/expect#tohaveui5count) to wait for a number of matches.
 - `ui5.locator()` gives a Playwright `Locator` for the control's DOM element.
 
-Every call first waits until UI5 is idle (no pending requests, timeouts, promises, or rendering).
+Every call first waits until [UI5 is idle](./configuration#waitforui5timeout).
 
 `ui5.locator()` returns a `Promise<Locator>`, because it first finds the control. Await it: `const go = await ui5.locator(GO_BUTTON)`. Without `await`, Playwright reports confusing errors such as `go.click is not a function` or "expected a Locator".
 
@@ -57,7 +53,7 @@ All methods: [ui5 reference](./api/ui5#find-controls).
 
 ## RemoteControl
 
-A `RemoteControl` represents a control in the browser. It is looked up by its id on every call, so it stays valid across re-rendering. Every public method of the control is available and returns a promise:
+A `RemoteControl` represents a control in the browser. It's looked up by its id on every call, so it stays valid across re-rendering. Every public method of the control is available and returns a promise:
 
 ```ts
 await input.setValue("Poe");
@@ -80,7 +76,7 @@ Both use OPA's actions and wait until the control is visible, enabled, not busy,
 
 ### `exec()`
 
-`exec` runs a function in the browser. It is serialized, so it can't use variables of the test: pass them as arguments.
+`exec` runs a function in the browser. It's serialized, so it can't use variables of the test: pass them as arguments.
 
 ```ts
 const text = await go.exec((control: Button, suffix: string) => control.getText() + suffix, "!");
@@ -132,7 +128,7 @@ await ui5.shell.control({ id: "userActionsMenuHeaderButton" }).press();
 await ui5.control({ controlType: "sap.m.Button", properties: { text: "Go" } }).press(); // app frame again
 ```
 
-There is no switching between frames.
+You don't need to switch between frames.
 
 ## Without fixtures
 

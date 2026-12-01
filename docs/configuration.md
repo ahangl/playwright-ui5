@@ -4,6 +4,8 @@ description: "The ui5Options (timeouts, app frame, ignored requests) and useful 
 
 # Configuration
 
+Set the options of playwright-ui5 in `ui5Options`, and adjust Playwright's own settings for UI5 apps.
+
 ## `ui5Options`
 
 Set options per project or per file through Playwright's `use`:
@@ -34,8 +36,8 @@ test.use({ ui5Options: { appFrame: "#application-frame" } });
 
 | Option                    | Default                               | Description                                                                                   |
 | ------------------------- | ------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `waitForUI5Timeout`       | `15000`                               | Max. ms to wait for UI5 to become idle and for controls to appear.                            |
-| `feTimeout`               | `30000`                               | Max. ms for a single Fiori elements test library (OPA) statement (only `fe`).                 |
+| `waitForUI5Timeout`       | `15000`                               | Maximum time in ms to wait until UI5 is idle and for controls to appear.                      |
+| `feTimeout`               | `30000`                               | Maximum time in ms for one Fiori elements statement (only `fe`).                              |
 | `feWaitAfter`             | `true`                                | `Given` / `When` statements wait until UI5 is idle after their last action.                   |
 | `appFrame`                | `"auto"`                              | Which frame runs the app: `"auto"`, `"main"`, or a CSS selector of the app `iframe`.          |
 | `launchpadIframeSelector` | [see below](#launchpadiframeselector) | CSS selector that `appFrame: "auto"` uses to find the app iframe of a launchpad or Work Zone. |
@@ -51,7 +53,7 @@ await ui5.control(selector, { timeout: 30_000 }).press();
 
 A `timeout` given to `ui5.control()` also applies to later calls on the returned control.
 
-After a navigation, finding the app frame and loading UI5 and the bridge in it also use `waitForUI5Timeout`. Only [`ui5.goTo()`](./api/ui5#ui5-goto) with a larger `timeout` (or `0`) uses its own.
+A [`ui5.goTo()`](./api/ui5#ui5-goto) timeout that's `0` or larger than `waitForUI5Timeout` also gives the app more time to load.
 
 As in Playwright, `0` means no limit: the call waits until UI5 is idle or the control appears, or until the test timeout ends the test.
 
@@ -87,7 +89,7 @@ Only needed for custom hosts. The default is:
 iframe[data-sap-ushell-active="true"], iframe.sapUShellApplicationContainer, iframe[id^="application-"]
 ```
 
-It is exported as `DEFAULT_LAUNCHPAD_IFRAME_SELECTOR`. To add your own iframe, extend it:
+It's exported as `DEFAULT_LAUNCHPAD_IFRAME_SELECTOR`. To add your own iframe, extend it:
 
 ```ts
 import { test, DEFAULT_LAUNCHPAD_IFRAME_SELECTOR } from "@ahangl/playwright-ui5";
@@ -101,7 +103,7 @@ Requests that waiting for UI5 ignores, like wdi5's option of the same name. Use 
 
 - Patterns are RegExps or strings. A string is a regex source, so escape `?` and `.` where needed.
 - XHR and `fetch` requests are both covered.
-- Requests opened before the library first talks to a frame are still waited for until they finish. In practice that's only a request opened during page load that never finishes.
+- Requests opened before playwright-ui5 first talks to a frame are still waited for until they finish. In practice that's only a request opened during page load that never finishes.
 - Ignoring `fetch` needs the `ui5` fixture: it saves the browser's own `fetch` before UI5 loads. If you create `new UI5(page, options)` yourself, only XHR requests are ignored.
 
 ## Playwright options

@@ -15,7 +15,7 @@ What changes:
 
 - Tests are `async` functions. Every statement needs `await`.
 - Code in the test can't touch UI5 objects directly. Control methods are called remotely (`await input.getValue()`), and code that must run in the browser goes into `exec`.
-- The app has to be served over HTTP. Playwright opens it like a user (see [Starting the app](#start-the-app)).
+- The app has to be served over HTTP. Playwright opens it like a user (see [Start the app](#start-the-app)).
 
 ## Concept mapping
 
@@ -156,10 +156,10 @@ test("filters books by author", async ({ ui5, onTheMainPage }) => {
 
 ## Journeys
 
-An OPA journey is a sequence of `opaTest`s that share one app instance: the first test starts the app, the last one tears it down. In Playwright every test gets a fresh page. Either:
+An OPA journey is a sequence of `opaTest`s that share one app instance: the first test starts the app, the last one tears it down. In Playwright, every test gets a fresh page. You have two options:
 
-- make each test independent (open the app in `test.beforeEach`). This is the recommended way; with `fullyParallel: true` the tests also run in parallel; or
-- put the journey into one test and structure it with `test.step`:
+- Make each test independent, and open the app in `test.beforeEach`. This is the recommended way, and with `fullyParallel: true`, the tests also run in parallel.
+- Put the journey into one test, and structure it with `test.step`:
 
 ```ts
 test("create and delete a book", async ({ ui5, fe }) => {

@@ -5,10 +5,10 @@ description: "Run SAP's Fiori elements V4 test library (sap.fe.test) from Playwr
 # Test library (sap.fe.test)
 
 ::: warning Only for Fiori elements V4 apps
-The `fe` fixture works only in apps built with the Fiori elements V4 templates (`sap.fe.templates`, OData V4). For freestyle apps and Fiori elements V2 apps, use the [control API](./usage), which works in every UI5 app ([more](#fiori-elements-v2-and-freestyle-apps)).
+The `fe` fixture works only in apps built with the Fiori elements V4 templates (`sap.fe.templates`, OData V4). For freestyle apps and Fiori elements V2 apps, use the [control API](./usage), which works in every UI5 app. See [Fiori elements V2 and freestyle apps](#fiori-elements-v2-and-freestyle-apps).
 :::
 
-The `fe` fixture runs SAP's official test library for Fiori elements V4 apps ([`sap.fe.test`](https://ui5.sap.com/#/api/sap.fe.test)) from Playwright tests. It is the counterpart of wdi5's "Test Library Integration".
+The `fe` fixture runs SAP's official test library for Fiori elements V4 apps ([`sap.fe.test`](https://ui5.sap.com/#/api/sap.fe.test)) from Playwright tests. It's the counterpart of wdi5's "Test Library Integration".
 
 ## Why use the test library?
 
@@ -20,11 +20,7 @@ Use the control API for anything the test library doesn't cover. Both can be mix
 
 ## Integrate the test library
 
-Prerequisites:
-
-- `sap/fe/test` is loaded from the app's own UI5 bootstrap, so its version always matches the app.
-
-Declare the pages once, open the app and call `fe.init` in a `test.beforeEach` hook, and use the returned `Given` / `When` / `Then` in the tests:
+Declare the pages once, open the app, and call `fe.init` in a `test.beforeEach` hook, and use the returned `Given` / `When` / `Then` in the tests:
 
 ```ts
 import { test, type FioriElementsJourney } from "@ahangl/playwright-ui5";
@@ -36,14 +32,15 @@ const pages = {
 } as const;
 
 test.describe("books app", () => {
-  let FioriElementsFacade: FioriElementsJourney<typeof pages>;
+  let journey: FioriElementsJourney<typeof pages>;
 
   test.beforeEach(async ({ ui5, fe }) => {
-    FioriElementsFacade = fe.init(pages);
+    await ui5.goTo("/index.html");
+    journey = fe.init(pages);
   });
 
   test("list report to object page", async () => {
-    const { When, Then } = FioriElementsFacade;
+    const { When, Then } = journey;
     await When.onTheMainPage.onFilterBar().iChangeFilterField("Author", "Edgar Allan Poe").and.iExecuteSearch();
     await Then.onTheMainPage.onTable().iCheckRows({}, 2);
     await When.onTheMainPage.onTable().iPressRow({ "Book ID": "251" });
@@ -55,6 +52,7 @@ test.describe("books app", () => {
 - Use `test.beforeEach`, not `test.beforeAll`. Like wdi5's `before`, the hook prepares the page objects, but in Playwright every test gets a fresh page, and the `fe` fixture belongs to that page.
 - `fe.init` doesn't run anything in the browser. The statements run when you await them, in the test.
 - For a single test, call `fe.init` in the test itself: `const { When, Then } = fe.init(pages);`.
+- `sap/fe/test` comes from the app's own UI5, so its version always matches the app.
 
 ### Page configuration
 
@@ -66,7 +64,7 @@ Each page is `{ ListReport | ObjectPage | Shell: settings }`. `appId` is `sap.ap
 
 - Each statement is recorded and only runs when you `await` it. Await every statement.
 - Statements can be chained with `.and`, as in OPA.
-- A `When` statement waits until UI5 is idle after its last action (so does `Given`). After `await When.onTheDetailPage.onFooter().iExecuteSave()` the object is saved, and the next step, also a Playwright locator, sees the result. `{ waitAfter: false }` or [`ui5Options.feWaitAfter`](./configuration#fewaitafter) turns it off. `Then` statements wait before each check, like OPA.
+- `Given` and `When` statements wait until UI5 is idle after their last action, so the next line sees the result. `Then` statements wait before each check, like OPA. See [`feWaitAfter`](./configuration#fewaitafter).
 - A failing statement throws an error. The message contains the statement, OPA's diagnostics, and the last OPA log entries, and it points at your test line.
 - Each statement appears as a step in the Playwright report and trace.
 - The timeout per statement is `ui5Options.feTimeout` (default 30 s).
@@ -138,7 +136,7 @@ await ui5.press({ controlType: "sap.m.Button", properties: { text: "Export" } })
 
 There are no page objects for these apps. Use the [control API](./usage) and the [UI5 assertions](./usage#assertions):
 
-- Find the controls and their types with the UI5 Inspector browser extension, or with `control.className` and `control.methods` (see [Inspecting controls](./running#inspect-controls)).
+- Find the controls and their types with the UI5 Inspector browser extension, or with `control.className` and `control.methods` (see [Inspect controls](./running#inspect-controls)).
 - Fiori elements V2 apps are built from smart controls such as `sap.ui.comp.smartfilterbar.SmartFilterBar` and `sap.ui.comp.smarttable.SmartTable`. The table inside a smart table is usually an `sap.m.Table` or an `sap.ui.table.Table`.
 - Select controls by `bindingPath`, `labelFor`, or `i18NText` rather than by generated ids (see [Locators](./locators)).
 
@@ -150,7 +148,7 @@ The `Shell` actions `iNavigateHome()` and `iNavigateBack()` don't work with the 
 
 ## How it works
 
-The library injects a small bridge into the app frame. The bridge creates the `sap.fe.test` page objects with `Opa5.createPageObjects`, queues your statement, and runs `Opa.emptyQueue()`.
+playwright-ui5 injects a small bridge into the app frame. The bridge creates the `sap.fe.test` page objects with `Opa5.createPageObjects`, queues your statement, and runs `Opa.emptyQueue()`.
 
 ## Troubleshooting
 

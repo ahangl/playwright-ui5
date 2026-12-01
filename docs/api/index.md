@@ -4,7 +4,7 @@ description: "API reference of playwright-ui5: what to use for which task, and w
 
 # API reference
 
-The reference lists the `ui5` and `fe` fixtures and the `expect` matchers: each function, method and option with its signature, and a short example. The [guides](../usage) explain the concepts behind them; [Authentication](../authentication) and [Configuration](../configuration) are guides as well.
+The reference lists the `ui5` and `fe` fixtures and the `expect` matchers: each function, method, and option with its signature, and a short example. The [guides](../usage) explain the concepts behind them; [Authentication](../authentication) and [Configuration](../configuration) are guides as well.
 
 ```ts
 import { test, expect, login, ias } from "@ahangl/playwright-ui5";
@@ -24,7 +24,7 @@ test("...", async ({ ui5, fe }) => {
 6. **Navigate or wait**: [`ui5.goTo()`](./ui5#ui5-goto), [`ui5.waitForUI5()`](./ui5#ui5-waitforui5).
 7. **Use the launchpad or Work Zone shell, or frames**: [`ui5.shell`](./ui5#ui5-shell), [`ui5.appFrame()`](./ui5#ui5-appframe).
 8. **Run Fiori elements V4 statements**: [`fe.init()`](./fe#fe-init) and the [`sap.fe.test` functions](./fe#functions).
-9. **Log in to SAP Build Work Zone**: [`login()`](../authentication#login), [`ias()`](../authentication#sap-cloud-identity-services-ias).
+9. **Log in to SAP Build Work Zone**: [`login()`](../authentication#log-in-with-login), [`ias()`](../authentication#sap-cloud-identity-services-ias).
 10. **Configure timeouts and frames**: [`ui5Options`](../configuration).
 
 ## Imports

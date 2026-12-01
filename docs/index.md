@@ -37,7 +37,7 @@ features:
 
 `@ahangl/playwright-ui5` extends Playwright's `test` with two fixtures:
 
-- **`ui5`**: the control API. It finds UI5 controls by selector, calls their methods in the browser, and waits until UI5 is idle (no pending requests, timeouts, or rendering) before every call.
+- **`ui5`**: the control API. It finds UI5 controls by selector, calls their methods in the browser, and waits until UI5 is idle before every call.
 - **`fe`**: the SAP Fiori elements V4 test library (`sap.fe.test`) with typed `Given` / `When` / `Then` chains.
 
 It also exports `expect` with UI5 matchers, and `login` / `ias` for SAP Build Work Zone authentication.

@@ -12,30 +12,30 @@ playwright-ui5 follows wdi5's concepts: the same selectors, a control API with U
 
 ## API mapping
 
-| wdi5                                                                                             | playwright-ui5                                                              |
-| ------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------- |
-| `await browser.asControl({ selector })`                                                          | `await ui5.control(selector)` (no `selector:` wrapper)                      |
-| `await browser.asControl({ selector }).getItems(0).getTitle()` (fluent API)                      | `await ui5.control(selector).getItems(0).getTitle()`                        |
-| `await browser.allControls({ selector })`                                                        | `await ui5.controls(selector)`                                              |
-| `control.press()` / `enterText()`                                                                | same (also chainable: `press().getText()`)                                  |
-| `control.getAggregation("items")` / `getItems()`                                                 | same (returns `RemoteControl[]`)                                            |
-| `control.getWebElement()` / `$()`                                                                | `control.locator()` (Playwright `Locator`)                                  |
-| `selector.interaction`                                                                           | same                                                                        |
-| `wdio_ui5_key` / `forceSelect`                                                                   | not needed: a `RemoteControl` is looked up by its id on every call          |
-| `expect(await control.getText()).toEqual("Go")`                                                  | same, or retrying: `await expect(control).toHaveUI5Text("Go")`              |
-| `browser.goTo({ sHash })`                                                                        | `ui5.goTo("#...")`                                                          |
-| `browser.goTo({ oRoute: { sComponentId, sName, oParameters, oComponentTargetInfo, bReplace } })` | `ui5.goTo({ componentId, route, params, componentTargetInfo, replace })`    |
-| `wdi5.toWorkZoneShell()` / `wdi5.toWorkZoneApp()`                                                | `ui5.shell.control(...)` / `ui5.control(...)`, no switching needed          |
-| `btpWorkZoneEnablement`, `skipInjectUI5OnStart`                                                  | not needed: the app frame is detected and the library is injected on demand |
-| `ignoreAutoWaitUrls`                                                                             | `ui5Options.ignoreAutoWaitUrls`                                             |
-| `waitForUI5Timeout`                                                                              | `ui5Options.waitForUI5Timeout`                                              |
-| `control.exec(function () { return this.getText() })`                                            | `control.exec((control) => control.getText())`, see [exec](#exec)           |
-| `control.fireEvent(name, { eval: () => mock })`                                                  | `control.exec(...)`, see [Functions as arguments](#functions-as-arguments)  |
-| `browser.screenshot()`                                                                           | Playwright `page.screenshot()` / `screenshot: "only-on-failure"`            |
-| `wdi5.getLogger()`                                                                               | `console.log`, Playwright's report steps, and trace                         |
-| `browser.fe.initialize(pages)` + `execute((Given, When, Then) => ...)`                           | `const { Given, When, Then } = fe.init(pages)`, then `await When...`        |
-| `capabilities["wdi5:authentication"]`                                                            | `login(page, { url })` in a setup project + `storageState`                  |
-| `wdi5_username` / `wdi5_password`                                                                | `UI5_USERNAME` / `UI5_PASSWORD` (`credentialsFromEnv(prefix)`)              |
+| wdi5                                                                                             | playwright-ui5                                                             |
+| ------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------- |
+| `await browser.asControl({ selector })`                                                          | `await ui5.control(selector)` (no `selector:` wrapper)                     |
+| `await browser.asControl({ selector }).getItems(0).getTitle()` (fluent API)                      | `await ui5.control(selector).getItems(0).getTitle()`                       |
+| `await browser.allControls({ selector })`                                                        | `await ui5.controls(selector)`                                             |
+| `control.press()` / `enterText()`                                                                | same (also chainable: `press().getText()`)                                 |
+| `control.getAggregation("items")` / `getItems()`                                                 | same (returns `RemoteControl[]`)                                           |
+| `control.getWebElement()` / `$()`                                                                | `control.locator()` (Playwright `Locator`)                                 |
+| `selector.interaction`                                                                           | same                                                                       |
+| `wdio_ui5_key` / `forceSelect`                                                                   | not needed: a `RemoteControl` is looked up by its id on every call         |
+| `expect(await control.getText()).toEqual("Go")`                                                  | same, or retrying: `await expect(control).toHaveUI5Text("Go")`             |
+| `browser.goTo({ sHash })`                                                                        | `ui5.goTo("#...")`                                                         |
+| `browser.goTo({ oRoute: { sComponentId, sName, oParameters, oComponentTargetInfo, bReplace } })` | `ui5.goTo({ componentId, route, params, componentTargetInfo, replace })`   |
+| `wdi5.toWorkZoneShell()` / `wdi5.toWorkZoneApp()`                                                | `ui5.shell.control(...)` / `ui5.control(...)`, no switching needed         |
+| `btpWorkZoneEnablement`, `skipInjectUI5OnStart`                                                  | not needed: the app frame is detected automatically                        |
+| `ignoreAutoWaitUrls`                                                                             | `ui5Options.ignoreAutoWaitUrls`                                            |
+| `waitForUI5Timeout`                                                                              | `ui5Options.waitForUI5Timeout`                                             |
+| `control.exec(function () { return this.getText() })`                                            | `control.exec((control) => control.getText())`, see [exec](#exec)          |
+| `control.fireEvent(name, { eval: () => mock })`                                                  | `control.exec(...)`, see [Functions as arguments](#functions-as-arguments) |
+| `browser.screenshot()`                                                                           | Playwright `page.screenshot()` / `screenshot: "only-on-failure"`           |
+| `wdi5.getLogger()`                                                                               | `console.log`, Playwright's report steps, and trace                        |
+| `browser.fe.initialize(pages)` + `execute((Given, When, Then) => ...)`                           | `const { Given, When, Then } = fe.init(pages)`, then `await When...`       |
+| `capabilities["wdi5:authentication"]`                                                            | `login(page, { url })` in a setup project + `storageState`                 |
+| `wdi5_username` / `wdi5_password`                                                                | `UI5_USERNAME` / `UI5_PASSWORD` (`credentialsFromEnv(prefix)`)             |
 
 ## Port tests
 

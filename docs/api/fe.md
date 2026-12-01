@@ -4,7 +4,7 @@ description: "Reference of the fe fixture: fe.init, page configuration, statemen
 
 # fe
 
-The `fe` fixture runs SAP's test library for Fiori elements V4 apps, [`sap.fe.test`](https://ui5.sap.com/#/api/sap.fe.test). This library adds only `fe.init()`. The functions of the statements (`iPressRow`, `iCheckRows`, ...) are SAP's and documented in the UI5 API reference; the [tables below](#functions) link to the right page.
+The `fe` fixture runs SAP's test library for Fiori elements V4 apps, [`sap.fe.test`](https://ui5.sap.com/#/api/sap.fe.test). playwright-ui5 adds only `fe.init()`. The functions of the statements (`iPressRow`, `iCheckRows`, ...) are SAP's and documented in the UI5 API reference; the [tables below](#functions) link to the right page.
 
 ```ts
 const { When, Then } = fe.init({
@@ -26,10 +26,10 @@ fe.init<const P extends FioriElementsPages>(
 
 Declares the page objects and returns the roots `Given`, `When`, and `Then`. Each has one property per page. Nothing runs in the browser until a statement is awaited, so `fe.init()` can be called before the app is open.
 
-| Option      | Default                                              | Description                                                                 |
-| ----------- | ---------------------------------------------------- | --------------------------------------------------------------------------- |
-| `timeout`   | [`feTimeout`](../configuration#fetimeout) (30000)    | Max. ms per statement, rounded up to whole seconds. `0` means no limit.     |
-| `waitAfter` | [`feWaitAfter`](../configuration#fewaitafter) (true) | `Given` / `When` statements wait until UI5 is idle after their last action. |
+| Option      | Default                                              | Description                                                                        |
+| ----------- | ---------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `timeout`   | [`feTimeout`](../configuration#fetimeout) (30000)    | Maximum time in ms per statement, rounded up to whole seconds. `0` means no limit. |
+| `waitAfter` | [`feWaitAfter`](../configuration#fewaitafter) (true) | `Given` / `When` statements wait until UI5 is idle after their last action.        |
 
 ## Page configuration
 
@@ -63,7 +63,7 @@ await When.onTheMainPage.onTable().iPressRow({ "Book ID": "251" });
 - **Area:** `onTable()`, `onFilterBar()`, `onHeader()`, ... Some functions are on the page itself, for example, `iGoToSection()`.
 - **Function:** from the [tables below](#functions).
 
-A statement only runs when awaited; `.and` continues it. How statements wait, fail, and are typed: [Calling test functions](../fe-testlib#call-test-functions).
+A statement only runs when awaited; `.and` continues it. How statements wait, fail, and are typed: [Call test functions](../fe-testlib#call-test-functions).
 
 ### onTable()
 

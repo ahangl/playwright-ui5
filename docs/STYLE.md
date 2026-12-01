@@ -22,6 +22,8 @@ Use these terms the same way on every page.
 
 "Launchpad" means only the SAP Fiori launchpad: on-premise systems and the FLP sandbox. SAP Build Work Zone was called SAP Launchpad service before, so don't call it a launchpad. When something applies to both, write "launchpad or Work Zone".
 
+The term rules apply to user pages. In `docs/internal/`, implementation terms such as handle, proxy, and bridge are fine.
+
 ## Examples
 
 - Use the bookshop domain: `Books`, `Authors`, `Reviews`, and `Genres`, with `appId: "my.books"` and authors such as Edgar Allan Poe. Never copy names, ids, or data from a customer project.

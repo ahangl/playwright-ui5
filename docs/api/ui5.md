@@ -4,7 +4,7 @@ description: "Reference of the ui5 fixture and RemoteControl: every method and p
 
 # ui5 and RemoteControl
 
-The `ui5` fixture is an instance of the `UI5` class: the control API for the frame that runs the app. The controls it finds are [`RemoteControl`s](#remotecontrol). It works in every UI5 app, standalone, in a launchpad or in SAP Build Work Zone.
+The `ui5` fixture is an instance of the `UI5` class: the control API for the frame that runs the app. The controls it finds are [`RemoteControl`s](#remotecontrol).
 
 ```ts
 import { test } from "@ahangl/playwright-ui5";
@@ -15,7 +15,7 @@ test("...", async ({ ui5 }) => {
 });
 ```
 
-Every lookup, method call and action first waits until UI5 is idle: no pending requests, timeouts, promises or rendering. Actions also wait until the control is visible, enabled and not busy. The wait is limited by [`waitForUI5Timeout`](../configuration#waitforui5timeout). Most calls take `{ timeout }` to override it once. As in Playwright, `0` means no limit.
+Every lookup, method call, and action first waits until [UI5 is idle](../configuration#waitforui5timeout). Actions also wait until the control is visible, enabled, and not busy. The wait is limited by [`waitForUI5Timeout`](../configuration#waitforui5timeout). Most calls take `{ timeout }` to override it once. As in Playwright, `0` means no limit.
 
 [Learn more: Usage](../usage)
 
@@ -119,7 +119,7 @@ Navigates and waits until UI5 is idle:
 - **A hash** (`"#Books-display"`, `"#/Books(1)"`): changes only the hash of the current page, or of `baseURL` if nothing is loaded yet. In a launchpad or Work Zone, this is intent navigation.
 - **A route** (`UI5Route`): navigates with the app's router (`getRouter().navTo`), without reloading.
 
-The `timeout` also covers finding the app frame and loading UI5 and the bridge in it, when it's `0` or larger than [`waitForUI5Timeout`](../configuration#waitforui5timeout). Use it for apps that start slowly. `page.goto` itself keeps Playwright's `navigationTimeout`.
+A `timeout` that's `0` or larger than [`waitForUI5Timeout`](../configuration#waitforui5timeout) also gives the app more time to load. Use it for apps that start slowly. `page.goto` itself keeps Playwright's `navigationTimeout`.
 
 ```ts
 interface UI5Route {
@@ -173,7 +173,7 @@ const text = await ui5.exec((prefix: string) => prefix + document.title, "Title:
 ui5.shell: UI5
 ```
 
-The same control API for the top-level frame, that is, the launchpad or Work Zone shell (header, user menu). `ui5` itself stays in the app frame, so there is no switching back.
+The same control API for the top-level frame, that is, the launchpad or Work Zone shell (header, user menu). `ui5` itself stays in the app frame, so there's no switching back.
 
 ```ts
 await ui5.shell.control({ id: "userActionsMenuHeaderButton" }).press();
@@ -185,7 +185,7 @@ await ui5.shell.control({ id: "userActionsMenuHeaderButton" }).press();
 ui5.appFrame(): Promise<Frame>
 ```
 
-The Playwright `Frame` that runs the app, found with the [`appFrame`](../configuration#appframe) option. It is checked again before each call, so it follows navigation into another app.
+The Playwright `Frame` that runs the app, found with the [`appFrame`](../configuration#appframe) option. It's checked again before each call, so it follows navigation into another app.
 
 ### ui5.shellFrame()
 
@@ -193,7 +193,7 @@ The Playwright `Frame` that runs the app, found with the [`appFrame`](../configu
 ui5.shellFrame(): Frame
 ```
 
-The top-level `Frame` (the launchpad or Work Zone shell, if there is one).
+The top-level `Frame` (the launchpad or Work Zone shell, if there's one).
 
 ### ui5.resetAppFrame()
 
@@ -248,7 +248,7 @@ await ui5.goTo("http://localhost:8080/index.html");
 
 ## RemoteControl
 
-A `RemoteControl` represents a UI5 control in the browser. You get one by awaiting [`ui5.control()`](#ui5-control), from [`ui5.controls()`](#ui5-controls), or as the return value of a control method. It is looked up by its id on every call, so it stays valid across re-rendering.
+A `RemoteControl` represents a UI5 control in the browser. You get one by awaiting [`ui5.control()`](#ui5-control), from [`ui5.controls()`](#ui5-controls), or as the return value of a control method. It's looked up by its id on every call, so it stays valid across re-rendering.
 
 ```ts
 import type Input from "sap/m/Input";
@@ -266,7 +266,7 @@ const value = await input.getValue(); // any public method of the control
 control.<method>(...args): UI5Chain<R>
 ```
 
-Every public method of the control runs in the browser and returns a promise. Without `await` it is a [chain](#chains).
+Every public method of the control runs in the browser and returns a promise. Without `await`, it's a [chain](#chains).
 
 - Controls come back as `RemoteControl`s, arrays of controls as `RemoteControl[]`.
 - Other UI5 objects (binding contexts, models, ...) come back as [remote objects](#remote-objects).
@@ -307,7 +307,7 @@ The UI5 class name, for example, `"sap.m.Button"`.
 control.methods: readonly string[]
 ```
 
-The names of the control's public methods. Useful to find out what a control can do, see [Inspecting controls](../running#inspect-controls).
+The names of the control's public methods. Useful to find out what a control can do, see [Inspect controls](../running#inspect-controls).
 
 ### control.domRefId
 
@@ -405,7 +405,7 @@ const text = await go.exec((control: Button, suffix: string) => control.getText(
 control.reload(): Promise<RemoteControl>
 ```
 
-Reads id, class and DOM reference again and returns a new `RemoteControl`, for example, after the control was re-rendered with another DOM element. Method calls don't need it, they look up the control by id anyway.
+Reads the id, class, and DOM reference again and returns a new `RemoteControl`, for example, after the control was re-rendered with another DOM element. Method calls don't need it, they look up the control by id anyway.
 
 ## Control actions
 
@@ -415,7 +415,7 @@ Reads id, class and DOM reference again and returns a new `RemoteControl`, for e
 control.press(options?: { native?: boolean }): ControlChain<T>
 ```
 
-Presses the control with OPA's `Press` action. It waits until the control is visible, enabled, not busy and not covered by a popup, and picks the right inner element (for example, the icon of a `SearchField`). With `native: true` it's a real Playwright click on the control's DOM element, limited by the control's timeout like every other wait.
+Presses the control with OPA's `Press` action. It waits until the control is visible, enabled, not busy, and not covered by a popup, and picks the right inner element (for example, the icon of a `SearchField`). With `native: true` it's a real Playwright click on the control's DOM element, limited by the control's timeout like every other wait.
 
 It starts right away and returns a chain on the same control: `await go.press().getText()`. Awaiting it rejects if the press failed.
 
@@ -451,10 +451,10 @@ ui5.control<T>(selector).<method>(...).<method>(...): UI5Chain<R>
 
 Method calls can be chained with a single `await`, like wdi5's fluent API. The whole chain runs in one browser round trip.
 
-- `ui5.control()` returns a `ControlChain`: awaited, it's the `RemoteControl`. The helpers `press`, `enterText`, `exec`, `locator`, `getBindingContextPath` and `reload` can be called on it directly.
+- `ui5.control()` returns a `ControlChain`: awaited, it's the `RemoteControl`. The helpers `press`, `enterText`, `exec`, `locator`, `getBindingContextPath`, and `reload` can be called on it directly.
 - Each method call returns a `UI5Chain` for its result. Its methods are those of the result type.
 - Chains are lazy: they only run when awaited, and the result is cached for that chain object. `press()` and `enterText()` are the exception, they always run.
-- If a step fails, the error shows the whole chain, the failing step and what the steps before it returned.
+- If a step fails, the error shows the whole chain, the failing step, and what the steps before it returned.
 - Pass a chain without `await` to [`expect`](./expect) to retry the whole chain.
 
 ```ts

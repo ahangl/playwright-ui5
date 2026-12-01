@@ -115,7 +115,7 @@ await When.onTheDetailPage.onForm("Inventory").iChangeField({ property: "stock" 
 
 **Cause:** both functions type the text. A field with a value help resolves the text with a request to the value list, for example, `$filter=code eq 'en-US'`. A text that isn't an entry leaves the field empty.
 
-**Fix:** type what the app resolves: the key or the description, depending on the field, and spelled exactly like the entry. There is no statement to open the value help of a dialog field. `iOpenValueHelp` exists only for `onForm()` and `onFilterBar()`. In a dialog, use the [control API](./usage).
+**Fix:** type what the app resolves: the key or the description, depending on the field, and spelled exactly like the entry. There's no statement to open the value help of a dialog field. `iOpenValueHelp` exists only for `onForm()` and `onFilterBar()`. In a dialog, use the [control API](./usage).
 
 ### `iChangeField` with a number changes nothing
 
@@ -227,6 +227,8 @@ The fields of a create dialog have ids like `CreateDialog::<EntityType>::<proper
 
 ### The table isn't filtered after `iChangeSearchField`
 
+**Symptom:** the statement passes, but the table still shows all rows.
+
 **Cause:** `iChangeSearchField` only types the text. With a **Go** button, the filter bar searches when you press it.
 
 **Fix:**
@@ -248,11 +250,15 @@ await ui5.waitForUI5();
 
 ### `unknown page 'x'`
 
+**Symptom:** a statement fails right away with `unknown page '...' - configured pages: ...`.
+
 **Cause:** the page name isn't in the object passed to `fe.init`.
 
 **Fix:** add the page to `fe.init`, or correct the name.
 
 ### `must end with a method call`
+
+**Symptom:** a statement fails right away with `... must end with a method call` or `... ends with '.and'`.
 
 **Cause:** the statement doesn't call a method at the end, so it would check nothing. For example, the parentheses are missing (`await Then.onTheMainPage.onTable().iCheckRows`), or the statement ends with `.and`.
 
@@ -260,11 +266,15 @@ await ui5.waitForUI5();
 
 ### `checks nothing` or `does nothing`
 
+**Symptom:** a `Then` statement fails with `... checks nothing`, or a `Given` or `When` statement with `... does nothing`.
+
 **Cause:** the statement queued no OPA action or check. Accessors such as `onTable()`, `onFilterBar()`, and `onHeader()` only select a part of the page, so `await Then.onTheMainPage.onTable()` alone checks nothing.
 
 **Fix:** call a method of the accessor, for example `await Then.onTheMainPage.onTable().iCheckRows({}, 5)`.
 
 ### `iSeeThisPage` times out on a sub-object page
+
+**Symptom:** `iSeeThisPage()` and other statements time out on a sub-object page, although the page is open.
 
 **Cause:** a page object belongs to one page of the app: its `componentId`. Each table whose rows navigate opens a sub-object page with its own component. One page object finds only its own page.
 

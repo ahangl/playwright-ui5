@@ -54,7 +54,7 @@ setup("log in", async ({ page, baseURL }) => {
 
 `new URL(path, baseURL)` resolves like a link: end `baseURL` with `/` if it has a path, otherwise its last segment is replaced.
 
-## login()
+## Log in with login()
 
 ```ts
 login(page: Page, options: LoginOptions): Promise<void>
@@ -67,7 +67,7 @@ Opens `url`, logs in with the provider and, with `storageStatePath`, saves cooki
 | `url`              | (required)                             | Absolute URL of the Work Zone site or app. Build it with `new URL(path, baseURL).href`. |
 | `provider`         | `ias()`                                | The [`AuthProvider`](#custom-idp) that performs the login.                              |
 | `credentials`      | [`credentialsFromEnv()`](#credentials) | `{ username, password }`.                                                               |
-| `timeout`          | `60000`                                | Max. ms for the whole login. `0` means no limit.                                        |
+| `timeout`          | `60000`                                | Maximum time in ms for the whole login. `0` means no limit.                             |
 | `storageStatePath` |                                        | Where to save the session, for example, `".auth/user.json"`. Omit to only log in.       |
 
 A relative `url` fails right away with `playwright-ui5: login() needs an absolute url, got "..."`.
@@ -115,7 +115,7 @@ interface AuthProvider {
 interface LoginContext {
   url: string; // the absolute url passed to login()
   credentials: Credentials; // { username: string; password: string }
-  timeout: number; // max. ms for the whole login, 0 means no limit
+  timeout: number; // maximum time in ms for the whole login, 0 means no limit
 }
 ```
 
@@ -154,4 +154,4 @@ credentialsFromEnv(prefix?: string): Credentials
 
 `credentialsFromEnv()` reads `<prefix>_USERNAME` (default prefix `UI5`) and `<prefix>_PASSWORD` and fails with a clear message if one is missing. Keep them in a git-ignored `.env` file and load it in `playwright.config.ts` with `import "dotenv/config"`. Never commit credentials.
 
-Use a different prefix for a second user: `login(page, { url, credentials: credentialsFromEnv("ADMIN"), storageStatePath: ".auth/admin.json" })`.
+To log in as several users, see [Several users](./cookbook#several-users).

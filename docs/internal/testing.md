@@ -19,7 +19,7 @@ The package is tested the way users use it: real Playwright tests against a real
 | `local`                      | `test/e2e`      | Self-tests against the fixture app, which `webServer` starts on port 8080. |
 | `workzone-setup`, `workzone` | `test/workzone` | Optional tests against a real Work Zone site. See [Work Zone](#work-zone). |
 
-`fullyParallel` is on. That also checks that the library keeps no global state between pages.
+`fullyParallel` is on. That also checks that the package keeps no global state between pages.
 
 ## Fixture app
 

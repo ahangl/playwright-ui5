@@ -20,7 +20,7 @@ Playwright picks the source snippet of a failure from the error's stack. A plain
 
 Every entry point creates `new Error()` synchronously, when the user calls it, and keeps it as `site`. The error is never thrown. It only records where the call came from. When the operation fails later, the real error is built from it:
 
-- `errorAt(message, site)` creates an error whose stack has one frame: the first frame of `site` outside the library (`callerLocation()`).
+- `errorAt(message, site)` creates an error whose stack has one frame: the first frame of `site` outside the package (`callerLocation()`).
 - `errorAtSite(error, site)` does the same for a caught value.
 - `cleanStack(error)` removes library frames from errors that are thrown directly.
 

@@ -4,6 +4,8 @@ description: "Install playwright-ui5, configure Playwright, and write a first te
 
 # Installation
 
+Install playwright-ui5, point Playwright at your app, and write a first test.
+
 ## Requirements
 
 - Node.js 22 or later
@@ -49,7 +51,7 @@ Import `test` and `expect` from `@ahangl/playwright-ui5` instead of `@playwright
 
 ### Any UI5 app
 
-The control API and the assertions work in every UI5 app (freestyle, Fiori elements V2, and Fiori elements V4), standalone, in a launchpad, or in SAP Build Work Zone.
+The control API and the assertions work in every UI5 app.
 
 ```ts
 // tests/books.spec.ts
