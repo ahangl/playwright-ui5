@@ -17,6 +17,13 @@ Follow the [Google developer documentation style guide](https://developers.googl
 
 Before finishing docs work, run `npm run docs:build` (fails on dead links) and `npm run format`.
 
+### Where docs go
+
+- `README.md` is for users of the package. It's also the npm page. Don't add maintainer content to it.
+- `CONTRIBUTING.md` holds maintainer how-tos: setup, commands, checks, and releasing.
+- `docs/internal/` holds the maintainer docs: how the code works and why. Explain invariants and reasons, not the code line by line, and don't write statements that are only true at one point in time (commit references, test counts).
+- Each page in `docs/internal/` lists the files it covers in `sources` in its frontmatter. When you change one of those files, update that page.
+
 ## TypeScript style
 
 Follow the [Google TypeScript Style Guide](https://google.github.io/styleguide/tsguide.html).

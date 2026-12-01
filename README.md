@@ -76,30 +76,9 @@ test("open a book", async ({ ui5, fe }) => {
 
 For AI agents: [`llms.txt`](https://ahangl.github.io/playwright-ui5/llms.txt) and [`llms-full.txt`](https://ahangl.github.io/playwright-ui5/llms-full.txt).
 
-## Development
+## Contributing
 
-```bash
-npm install
-npm test              # self-tests against the fixture app (Fiori elements V4, mock OData)
-npm run test:workzone # opt-in tests against a real Work Zone site, see .env.example
-npm run typecheck     # sources, browser bridge, and published types
-npm run lint          # ESLint; lint:fix to fix
-npm run format        # Prettier; format:fix to fix
-npm run docs:dev      # docs on http://localhost:5173/playwright-ui5/
-```
-
-- `test/fixture-app` is served by `ui5 serve` with `@sap-ux/ui5-middleware-fe-mockserver`. Its `webapp/test/iframe.html` simulates Work Zone.
-- `test/types/without-sapui5` checks that the published types compile without `@sapui5/types` (see `scripts/mark-optional-types.mjs`).
-- The docs in `docs/` use [VitePress](https://vitepress.dev). `.github/workflows/docs.yml` deploys them to GitHub Pages on every push to `main` that changes them.
-
-### Releasing
-
-Versions and the changelog are managed with [Changesets](https://github.com/changesets/changesets). Log in with `npm login` first.
-
-1. For every change that users should see, run `npx changeset` and commit the changeset with the change.
-2. To release, run `npm run version-packages` and commit the version bump and `CHANGELOG.md`.
-3. Run `npm run release`. It runs lint, format, and typecheck, publishes to npm, and creates a git tag. With an authenticator app, add `-- --otp=<code>`.
-4. Run `git push --follow-tags`.
+To ask a question, report a problem, or suggest a feature, start a [discussion](https://github.com/ahangl/playwright-ui5/discussions). Issues and pull requests are for maintainers, see [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## License
 
